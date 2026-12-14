@@ -185,3 +185,30 @@ async def test_a_device_renamed_in_the_run_is_read_again(monkeypatch):
 
     updates = [m for m in socket.sent if m["type"] == "config/entity_registry/update"]
     assert updates[-1]["name"] == "Effekt"
+
+
+def test_the_device_name_alone_is_stored_as_nothing_where_the_supplied_name_is_the_device_name():
+    """A main entity whose integration supplies the device name itself."""
+    assert name_to_store("Wohnzimmer Durchgang Spot 1", entry(original_name="Wohnzimmer Durchgang Spot 1"), SPOT) == ""
+
+
+def test_the_device_name_alone_is_refused_where_something_supplied_would_follow_it():
+    with pytest.raises(NameNotStorable):
+        name_to_store("Wohnzimmer Durchgang Spot 1", entry(original_name="Effect"), SPOT)
+
+
+@pytest.mark.asyncio
+async def test_a_name_stored_as_nothing_is_noted_as_the_supplied_one(monkeypatch):
+    """Noted as a whole name, it read as changed elsewhere on every pass."""
+    from naming_state import NamingState
+
+    noted = []
+    monkeypatch.setattr(EntityRegistry, "naming_state", NamingState.__new__(NamingState))
+    monkeypatch.setattr(
+        EntityRegistry, "_note_applied_name", lambda self, result, eid, new, name, prov: noted.append(name)
+    )
+    socket = FakeSocket(entry(id="reg-spot", original_name="Wohnzimmer Durchgang Spot 1"), SPOT)
+
+    await EntityRegistry(socket).update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1")
+
+    assert noted == [""]

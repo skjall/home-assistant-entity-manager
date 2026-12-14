@@ -86,8 +86,9 @@ def name_to_store(full_name: str, entry: Mapping[str, Any], device: Optional[Map
         return full_name
     if full_name.startswith(prefix + " "):
         return full_name[len(prefix) + 1 :]
-    if full_name == prefix and not (entry or {}).get("original_name"):
-        # Nothing stored and nothing supplied: the device name alone.
+    if shown_name({**(entry or {}), "name": None}, device) == full_name:
+        # What Home Assistant shows with nothing stored is the name wanted -
+        # the device name alone, where the entity supplies nothing more.
         return ""
     raise NameNotStorable(
         f"Home Assistant puts the device name {prefix!r} in front of every name of this entity, "

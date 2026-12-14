@@ -103,7 +103,10 @@ class EntityRegistry:
             if name is not None:
                 result["shown_name"] = shown_name(stored, device)
         if name is not None:
-            self._note_applied_name(result, entity_id, new_entity_id, name, provenance)
+            # Nothing stored means the integration's name shows again, and that
+            # is what is noted: a whole name against an empty registry field
+            # would read as changed elsewhere on every pass.
+            self._note_applied_name(result, entity_id, new_entity_id, name if stored_name else "", provenance)
             await self._carry_the_title(entity_id, name)
         return result
 
