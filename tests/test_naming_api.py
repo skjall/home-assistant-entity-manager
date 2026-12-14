@@ -594,3 +594,19 @@ def test_a_rules_wording_can_be_changed_without_touching_where_it_applies(client
     changed = response.get_json()["rule"]
     assert changed["targets"]["de"] == "Geschwindigkeit"
     assert changed["filters"] == [{"registry_id": "reg-a"}, {"registry_id": "reg-b"}]
+
+
+def test_a_preview_right_after_a_restart_reads_the_registry_first(client, monkeypatch):
+    """Nothing has read the registry yet; the preview must not call every entity unknown."""
+    loaded = web_ui.renamer_state["restructurer"].entities
+    web_ui.renamer_state["restructurer"].entities = {}
+
+    async def load():
+        web_ui.renamer_state["restructurer"].entities = loaded
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+
+    response = client.post("/api/naming/preview", json={"entity_id": "number.a_effect_speed"})
+
+    assert response.status_code == 200
+    assert response.get_json()["rendered"]["entity_id"] == "number.kuche_deckenleuchte_effect_speed"
