@@ -589,12 +589,34 @@ class EntityRestructurer:
             # "" means the template matched and the type part was empty;
             # None means no template matched. Only the latter falls through.
             if extracted is not None:
-                return extracted
-        for prefix in filter(None, prefixes):
-            if name.lower() == prefix.lower():
-                return ""
-            if name.lower().startswith(prefix.lower() + " "):
-                name = name[len(prefix) :].strip()
+                return self._take_prefixes_off(extracted, prefixes)
+        return self._take_prefixes_off(name, prefixes)
+
+    @staticmethod
+    def _take_prefixes_off(name: str, prefixes: Tuple[str, ...], once: bool = False, separator: str = " ") -> str:
+        """``name`` without the area and device names in front of it, however often they stand there.
+
+        Once is not enough: Home Assistant 2026.12 puts the device name in
+        front of every stored name, and a name stored whole before that shows
+        it twice - "Kammer IT Steckdose Kammer IT Steckdose Schalter". Taken
+        off once, the second copy became the type part and was rendered again.
+        Longest first, so a device name that begins with the area's goes whole.
+        ``once`` stops after the first one taken off; ``separator`` is what
+        follows a prefix ("_" in an object id).
+        """
+        known = sorted({prefix for prefix in prefixes if prefix}, key=len, reverse=True)
+        taken = True
+        while name and taken:
+            taken = False
+            for prefix in known:
+                if name.lower() == prefix.lower():
+                    return ""
+                if name.lower().startswith(prefix.lower() + separator):
+                    name = name[len(prefix) + len(separator) :].strip()
+                    if once:
+                        return name
+                    taken = True
+                    break
         return name
 
     def type_in_the_current_name(
@@ -637,18 +659,7 @@ class EntityRestructurer:
         # are taken off by hand afterwards - as many as sit in front, since an
         # integration may have written both the area and a device name of the
         # day into it.
-        kept = self._strip_applied_entity_name(written, prefixes, context)
-        known = sorted({prefix for prefix in prefixes if prefix}, key=len, reverse=True)
-        taken = True
-        while kept and taken:
-            taken = False
-            for prefix in known:
-                if kept.lower() == prefix.lower():
-                    return ""
-                if kept.lower().startswith(prefix.lower() + " "):
-                    kept = kept[len(prefix) :].strip()
-                    taken = True
-        return kept
+        return self._strip_applied_entity_name(written, prefixes, context)
 
     def _resolve_supplied_name(
         self, name: str, entity_id: str, registry: Dict[str, Any], won_by: str = "original"
@@ -1101,12 +1112,7 @@ class EntityRestructurer:
         entity name it supplies, and it may use the name the device had when it
         was added: "Aqara-Hub-M100-9152 Identify" is an Identify button.
         """
-        for prefix in sorted({prefix for prefix in prefixes if prefix}, key=len, reverse=True):
-            if name.lower() == prefix.lower():
-                return ""
-            if name.lower().startswith(prefix.lower() + " "):
-                return name[len(prefix) :].strip()
-        return name
+        return EntityRestructurer._take_prefixes_off(name, prefixes, once=True)
 
     @staticmethod
     def is_identifier(name: str) -> bool:
@@ -1399,23 +1405,17 @@ class EntityRestructurer:
 
         name = state.get("attributes", {}).get("friendly_name")
         if name is not None:
-            for prefix in filter(None, prefixes):
-                if name.lower() == prefix.lower():
-                    name = ""
-                elif name.lower().startswith(prefix.lower() + " "):
-                    name = name[len(prefix) :].strip()
+            name = self._take_prefixes_off(name, prefixes)
             if name and not self.is_identifier(name):
                 return plain(name, "original")
 
             # Integrations without native entity names may expose only the
             # device name. Preserve their existing object-ID suffix.
-            object_id = entity_id.partition(".")[2]
-            for prefix in filter(None, prefixes):
-                normalized_prefix = normalize_name(prefix)
-                if object_id == normalized_prefix:
-                    object_id = ""
-                elif normalized_prefix and object_id.startswith(normalized_prefix + "_"):
-                    object_id = object_id[len(normalized_prefix) + 1 :]
+            object_id = self._take_prefixes_off(
+                entity_id.partition(".")[2],
+                tuple(normalize_name(prefix) for prefix in prefixes if prefix),
+                separator="_",
+            )
             if object_id and not registry.get("has_entity_name") and not unnamed:
                 return plain(object_id.replace("_", " ").title(), "fallback")
             return plain("", "fallback")

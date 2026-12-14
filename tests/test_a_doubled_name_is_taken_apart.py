@@ -1,0 +1,65 @@
+"""A name Home Assistant shows with the device name twice yields its type part once.
+
+Home Assistant 2026.12 puts the device name in front of every stored name.
+Names written whole before that - by this add-on or anyone else - now show it
+twice: "Kammer IT Steckdose Kammer IT Steckdose Schalter". An entity that
+supplies no name of its own has only that name to take its type part from,
+and taking the device name off once left "Kammer IT Steckdose Schalter" as the
+type - the proposal rendered the device a second time, and applying it wrote
+the doubled name back.
+"""
+
+import pytest
+
+from entity_restructurer import EntityRestructurer
+from naming_overrides import NamingOverrides
+from naming_state import NamingState
+from naming_templates import NamingTemplates
+from type_mappings import TypeMappings
+
+DEVICE = "Kammer IT Steckdose"
+
+
+@pytest.fixture
+def restructurer(tmp_path):
+    built = EntityRestructurer(
+        client=object(),
+        naming_overrides=NamingOverrides(str(tmp_path / "overrides.json")),
+        type_mappings=TypeMappings(user_mappings_path=str(tmp_path / "unused.json")),
+        naming_templates=NamingTemplates(str(tmp_path / "templates.json")),
+        naming_state=NamingState(str(tmp_path / "naming_state.json")),
+    )
+    built.reading_only = True
+    built.floors = {}
+    built.areas = {"kammer": {"area_id": "kammer", "name": "Kammer"}}
+    built.devices = {"d": {"id": "d", "name": "Eve Energy 20EBO8301", "name_by_user": DEVICE, "area_id": "kammer"}}
+    built.entities = {
+        "light.spot": {
+            "id": "reg-spot",
+            "entity_id": "light.spot",
+            "device_id": "d",
+            "platform": "mqtt",
+            "original_name": None,
+            "translation_key": None,
+            "name": f"{DEVICE} Licht",
+            "next_name_part": "device",
+        }
+    }
+    return built
+
+
+def doubled_state():
+    return {"attributes": {"friendly_name": f"{DEVICE} {DEVICE} Licht"}}
+
+
+def test_the_type_part_of_a_doubled_name_is_what_follows_both_device_names(restructurer):
+    context = restructurer.build_naming_context("light.spot", doubled_state())
+
+    assert context["entity"] == "Licht"
+
+
+def test_the_proposal_for_a_doubled_name_names_the_device_once(restructurer):
+    context = restructurer.build_naming_context("light.spot", doubled_state())
+    rendered = restructurer.naming_templates.render("entity_name", context)
+
+    assert rendered.count("Steckdose") == 1, rendered
