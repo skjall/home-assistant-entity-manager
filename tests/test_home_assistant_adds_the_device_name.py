@@ -221,3 +221,28 @@ async def test_clearing_a_name_reports_what_home_assistant_shows_then():
     result = await EntityRegistry(socket).update_entity("select.spot_effekt", name="")
 
     assert result["shown_name"] == "Wohnzimmer Durchgang Spot 1 Effect"
+
+
+def test_a_device_name_with_a_letter_that_folds_to_two_is_taken_off_whole():
+    """Home Assistant matches "STRASSE" against "Straße" and leaves "Lampe"."""
+    street = {"id": "dev-spot", "name": "Straße"}
+
+    assert shown_name(entry(name=None, original_name="STRASSE Lampe"), street) == "Straße Lampe"
+
+
+@pytest.mark.asyncio
+async def test_without_the_entry_nothing_is_written():
+    """Whether Home Assistant adds the device name is unknown, and guessing wrong writes it twice."""
+
+    class Unreadable(FakeSocket):
+        async def _receive_message(self):
+            if self._pending["type"] == "config/entity_registry/get":
+                return {"id": len(self.sent), "success": False, "error": {"message": "timeout"}}
+            return await super()._receive_message()
+
+    socket = Unreadable(entry(), SPOT)
+
+    with pytest.raises(Exception, match="before naming it"):
+        await EntityRegistry(socket).update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1 Effekt")
+
+    assert not any(m["type"] == "config/entity_registry/update" for m in socket.sent)

@@ -34,9 +34,20 @@ def _without_prefix(name: Optional[str], prefix: str) -> Optional[str]:
     """Home Assistant's own unprefixing of a supplied name; None where it does not apply."""
     if not name or not prefix:
         return None
-    if not name.casefold().startswith(prefix.casefold()):
+    folded_prefix = prefix.casefold()
+    candidate = name[: len(folded_prefix)]
+    end = len(candidate)
+    if not candidate.casefold().startswith(folded_prefix):
         return None
-    rest = name[len(prefix) :]
+    # A character can fold to more than one ("ß" to "ss"): walk back until the
+    # name's own characters cover the prefix exactly, as Home Assistant does.
+    surplus = len(candidate.casefold()) - len(folded_prefix)
+    while surplus > 0:
+        end -= 1
+        surplus -= len(name[end].casefold())
+    if surplus < 0:
+        return None
+    rest = name[end:]
     stripped = rest.lstrip(" -:")
     if not stripped:
         return ""
@@ -71,13 +82,15 @@ def shown_name(entry: Mapping[str, Any], device: Optional[Mapping[str, Any]]) ->
     return original or ""
 
 
-def name_to_store(full_name: str, entry: Mapping[str, Any], device: Optional[Mapping[str, Any]]) -> Optional[str]:
+def name_to_store(full_name: str, entry: Mapping[str, Any], device: Optional[Mapping[str, Any]]) -> str:
     """What to store so that Home Assistant shows ``full_name``.
 
     Where Home Assistant adds the device name itself, only what follows it is
     stored; storing the whole name would show the device name twice. A name
-    that does not begin with the device name cannot be shown at all, and is
-    refused with the reason rather than written as something else.
+    that does not begin with the device name cannot be shown at all - Home
+    Assistant offers no way to put anything before the device name - and is
+    refused with the reason rather than written as something else. "" means
+    store nothing.
     """
     if not full_name or not composes_device_name(entry):
         return full_name
