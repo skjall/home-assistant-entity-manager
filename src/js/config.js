@@ -32,6 +32,7 @@ window.EntityManagerConfig = {
         NOT_CARRIED: {label: "step_not_carried", icon: "ri-link-unlink",          colour: "not-carried"},
         UNREACHABLE: {label: "step_unreachable", icon: "ri-error-warning-line",   colour: "unreachable"},
         BY_HAND:     {label: "step_by_hand",     icon: "ri-file-edit-line",       colour: "unreachable"},
+        IN_A_STORE:  {label: "step_in_a_store",  icon: "ri-database-2-line",      colour: "unreachable"},
         UNVERIFIED:  {label: "step_unverified",  icon: "ri-question-line",        colour: "unreachable"},
         ERROR:       {label: "step_error",       icon: "ri-close-circle-line",    colour: "error"}
     }

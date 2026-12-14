@@ -1393,12 +1393,7 @@ async def execute_direct_handler(job, ctx):
                 # line it is on is what the user needs.
                 for by_hand in references_out_of_reach(old_id, new_id):
                     results["references_by_hand"].append(by_hand)
-                    ctx.log(
-                        "BY_HAND",
-                        f"{by_hand['in_object'] or by_hand['path']}"
-                        f" - {by_hand['path']}:{by_hand['line']}"
-                        f" - {by_hand['replace']} -> {by_hand['with']}",
-                    )
+                    ctx.log(*config_files.report_line(by_hand))
 
             except Exception as e:
                 logger.error(f"Error renaming entity {old_id}: {e}")
@@ -1608,11 +1603,7 @@ async def _get_dependencies_async(entity_id):
     # Files and integration stores, where the user has the reading on. They
     # are read from the mount, not asked of Home Assistant, so they answer
     # even when it does not - and nothing carries a rename into them.
-    files = config_files.shared()
-    if files.available():
-        for one in files.mentions(entity_id):
-            group = "Stores" if one.in_a_store else "Files"
-            dependencies.setdefault(group, []).append(f"{files.shown_as(one.path)}:{one.line}")
+    dependencies.update(config_files.where_named(entity_id))
 
     return jsonify(dependencies)
 

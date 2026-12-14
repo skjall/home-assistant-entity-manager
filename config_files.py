@@ -22,7 +22,7 @@ import logging
 import os
 import re
 import time
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from yaml_structure import Structures
 
@@ -66,6 +66,13 @@ NOT_A_REFERENCE_IN_A_STORE = (
     "trace.",  # traces of past runs
     "spook.",  # its log of renames and the repairs dismissed
 )
+
+
+def is_store(relative: str) -> bool:
+    """Whether a path relative to the configuration directory is an integration's store."""
+    return relative.replace(os.sep, "/").startswith(STORES + "/")
+
+
 # Copies somebody set aside: `core.entity_registry.backup`, `….bak-20260916`.
 _SET_ASIDE = re.compile(r"\.(?:bak|backup)(?:\b|[-_.\d])")
 
@@ -136,7 +143,7 @@ class Mention:
     @property
     def in_a_store(self) -> bool:
         """Whether an integration's store holds this line, rather than YAML a user keeps."""
-        return self.path.startswith(STORES + "/")
+        return is_store(self.path)
 
     def to_dict(self) -> Dict:
         return {
@@ -327,7 +334,7 @@ class ConfigFiles:
         allowed = set(domains) if domains else None
         found: Dict[str, List[Mention]] = {}
         for relative in self.files() + self.stores():
-            in_a_store = relative.startswith(STORES + "/")
+            in_a_store = is_store(relative)
             for number, line in self._lines(relative):
                 if len(line) > _LONGEST_USEFUL_LINE:
                     continue
@@ -398,9 +405,10 @@ def shared(domains: Optional[Iterable[str]] = None) -> ConfigFiles:
 def out_of_reach(old_entity_id: str, new_entity_id: str, files: Optional[ConfigFiles] = None) -> List[Dict]:
     """Where a rename leaves the old id behind, and what to put there instead.
 
-    The configuration API does not write these files, so nothing carries the
-    rename into them. Each entry is one line of one file, so the user can go
-    straight there.
+    The configuration API does not write these files, and nothing writes an
+    integration's store, so nothing carries the rename into them. Each entry is
+    one line of one file; ``in_a_store`` says it is a store, which the user
+    changes through the integration rather than by editing it.
     """
     reading = files if files is not None else shared()
     if not reading.available() or old_entity_id == new_entity_id:
@@ -424,3 +432,30 @@ def out_of_reach(old_entity_id: str, new_entity_id: str, files: Optional[ConfigF
             }
         )
     return found
+
+
+def where_named(entity_id: str, files: Optional[ConfigFiles] = None) -> Dict[str, List[str]]:
+    """Each line naming the entity, as "/config/path:line", under Files or Stores.
+
+    Read from the mount, not asked of Home Assistant; empty where the reading
+    is off.
+    """
+    reading = files if files is not None else shared()
+    if not reading.available():
+        return {}
+    grouped: Dict[str, List[str]] = {}
+    for one in reading.mentions(entity_id):
+        grouped.setdefault("Stores" if one.in_a_store else "Files", []).append(
+            f"{reading.shown_as(one.path)}:{one.line}"
+        )
+    return grouped
+
+
+def report_line(entry: Dict) -> Tuple[str, str]:
+    """The step and the text a rename logs for one entry of out_of_reach.
+
+    A store is not the user's to edit - the integration would write over it -
+    so it is its own step, not one more line of YAML.
+    """
+    text = f"{entry['in_object'] or entry['path']} - {entry['path']}:{entry['line']} - {entry['replace']} -> {entry['with']}"
+    return ("IN_A_STORE" if entry.get("in_a_store") else "BY_HAND"), text

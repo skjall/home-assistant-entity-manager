@@ -160,7 +160,9 @@ async def rename_entity(
     by_hand = out_of_reach(old_entity_id, written_id)
     if by_hand:
         result["references_by_hand"] = by_hand
-        logger.warning("%d reference(s) to %s are only in YAML", len(by_hand), old_entity_id)
+        logger.warning(
+            "%d reference(s) to %s are in YAML kept by hand or an integration's store", len(by_hand), old_entity_id
+        )
 
     invalidate_reference_checker_cache()
     return result

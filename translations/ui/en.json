@@ -604,6 +604,7 @@
     "step_not_carried": "Not carried along",
     "step_unreachable": "Needs you",
     "step_by_hand": "In your YAML",
+    "step_in_a_store": "In an integration's store",
     "step_error": "Error",
     "follow_up": "This part is left to you",
     "follow_up_hint": "These references still name the old entity and cannot be changed from here.",

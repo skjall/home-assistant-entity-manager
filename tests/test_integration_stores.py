@@ -81,3 +81,28 @@ def test_dependencies_names_the_store_even_where_home_assistant_does_not_answer(
     answer = web_ui.app.test_client().get("/api/dependencies/binary_sensor.door_hall").get_json()
 
     assert answer["Stores"] == ["/config/.storage/thermal_zones:7"]
+
+
+def test_a_rename_logs_a_store_as_its_own_step(tmp_path):
+    from config_files import report_line
+
+    files = make(tmp_path, thermal_zones=FLOOR_PLAN)
+    (entry,) = out_of_reach("binary_sensor.door_hall", "binary_sensor.door_hall_tur", files)
+
+    step, text = report_line(entry)
+
+    assert step == "IN_A_STORE"
+    assert "/config/.storage/thermal_zones:7" in text
+
+
+def test_the_writer_refuses_a_store(tmp_path):
+    """Whatever asks it to: the integration would write over the edit, or lose its own."""
+    from yaml_edit import YamlEditor
+
+    make(tmp_path, thermal_zones=FLOOR_PLAN)
+    editor = YamlEditor(str(tmp_path), allowed=True)
+
+    outcome = editor.replace(".storage/thermal_zones", 7, "binary_sensor.door_hall", "binary_sensor.door_hall_tur")
+
+    assert (outcome.changed, outcome.reason) == (False, "a_store")
+    assert "binary_sensor.door_hall_tur" not in (tmp_path / ".storage" / "thermal_zones").read_text()

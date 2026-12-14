@@ -25,6 +25,7 @@ from typing import Dict, Optional
 
 import yaml
 
+from config_files import is_store
 from yaml_structure import Forgiving
 
 logger = logging.getLogger(__name__)
@@ -148,6 +149,10 @@ class YamlEditor:
             return Outcome(False, "not_allowed")
         if not self.root:
             return Outcome(False, "no_root")
+        if is_store(relative):
+            # The integration holds its store in memory and writes it back
+            # whole: an edit from outside is lost, or loses the integration's.
+            return Outcome(False, "a_store")
         full = self._inside(relative)
         if full is None:
             return Outcome(False, "outside")

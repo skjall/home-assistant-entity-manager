@@ -14,7 +14,7 @@ import uuid
 from flask import Blueprint, jsonify, request
 
 from app_state import init_client, renamer_state, ws_url
-from config_files import out_of_reach
+from config_files import out_of_reach, report_line
 from dependency_updater import DependencyUpdater
 from device_registry import DeviceRegistry
 from entity_registry import EntityRegistry
@@ -872,12 +872,7 @@ async def rename_device_handler(job, ctx):
                     # the old id is still written and what to write instead.
                     for one in out_of_reach(old_entity_id, new_entity_id):
                         references_by_hand.append(one)
-                        ctx.log(
-                            "BY_HAND",
-                            f"{one['in_object'] or one['path']}"
-                            f" - {one['path']}:{one['line']}"
-                            f" - {one['replace']} -> {one['with']}",
-                        )
+                        ctx.log(*report_line(one))
 
             except Exception as e:
                 entities_failed += 1
