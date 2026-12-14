@@ -221,3 +221,25 @@ def test_a_caller_does_not_take_a_read_still_in_flight_for_current():
 
     assert seen == [False]
     assert watch._up_to_date()
+
+
+def test_a_waiter_does_not_take_a_read_that_missed_a_change():
+    """An entity added while another caller was reading is not lost to whoever waited."""
+    watch = registry.RegistryWatch(listening=True)
+    watch._changes += 1
+    reads = []
+
+    async def read():
+        reads.append(True)
+        if len(reads) == 1:
+            watch._changes += 1  # the event lands while this read runs
+        return True
+
+    asked_before = watch._reads_started
+    asyncio.run(watch.keep_current(lambda: True, read))
+    # A second caller that asked before the first read began:
+    watch_asked = watch._last_good_read > asked_before and watch._read_at == watch._changes
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert not watch_asked
+    assert reads == [True, True]

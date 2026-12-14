@@ -71,7 +71,10 @@ class RegistryWatch:
         # takes that read, which began after they asked; without this every one
         # of them would open its own socket and read the whole registry again.
         with self._reading:
-            if held() and (self._up_to_date() or self._last_good_read > asked_after):
+            # A read that finished while this caller waited answers it too,
+            # unless something changed while that read was running.
+            taken = self._last_good_read > asked_after and self._read_at == self._changes
+            if held() and (self._up_to_date() or taken):
                 return
             self._reads_started += 1
             number, started_at = self._reads_started, self._changes
@@ -88,7 +91,14 @@ class RegistryWatch:
         return self._listening and self._read_at == self._changes
 
     def start(self) -> None:
-        """Listen from a thread of its own (idempotent)."""
+        """Listen from a thread of its own (idempotent).
+
+        Without a token there is nothing to listen with, and every question
+        reads afresh - serially, one read answering whoever waited for it.
+        """
+        if not ha_token():
+            logger.warning("No Home Assistant token; the registries are read afresh on every request")
+            return
         with self._reading:
             if self._thread is not None:
                 return
