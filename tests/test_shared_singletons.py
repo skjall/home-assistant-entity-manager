@@ -153,15 +153,14 @@ def test_the_registry_is_read_once_for_everyone_waiting(counted_registry):
 
 def test_an_entity_added_later_is_known_after_the_registry_says_so(counted_registry, monkeypatch):
     """A registry change makes the next question read again; no restart needed."""
-    watch = registry.RegistryWatch()
-    watch._listening = True
+    watch = registry.RegistryWatch(listening=True)
     monkeypatch.setattr(registry, "registry_watch", watch)
 
     asyncio.run(registry.ensure_registry_loaded())
     asyncio.run(registry.ensure_registry_loaded())
     assert counted_registry == [True]
 
-    watch.changed()
+    watch._changed = True  # what an entity_registry_updated event does
     asyncio.run(registry.ensure_registry_loaded())
     assert counted_registry == [True, True]
 
@@ -178,9 +177,29 @@ def test_without_the_watch_every_question_reads_afresh(counted_registry, monkeyp
 
 def test_a_change_during_a_read_is_not_lost():
     """An event arriving while the registries are read marks the copy again."""
-    watch = registry.RegistryWatch()
-    watch._listening = True
-    watch.reading()
-    watch.changed()
+    watch = registry.RegistryWatch(listening=True)
+    reads = []
 
-    assert not watch.up_to_date()
+    async def read():
+        reads.append(True)
+        watch._changed = True  # an event lands mid-read
+        return True
+
+    asyncio.run(watch.keep_current(lambda: False, read))
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert reads == [True, True]
+
+
+def test_a_failed_read_vouches_for_nothing():
+    watch = registry.RegistryWatch(listening=True)
+    reads = []
+
+    async def read():
+        reads.append(True)
+        return False
+
+    asyncio.run(watch.keep_current(lambda: False, read))
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert reads == [True, True]

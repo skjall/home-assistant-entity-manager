@@ -44,7 +44,4 @@ def _the_registry_a_test_sets_is_current(monkeypatch):
     """
     import registry
 
-    watch = registry.RegistryWatch()
-    watch._listening = True
-    watch.reading()
-    monkeypatch.setattr(registry, "registry_watch", watch)
+    monkeypatch.setattr(registry, "registry_watch", registry.RegistryWatch(listening=True))

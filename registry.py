@@ -7,18 +7,15 @@ what exists asks here and gets the cheap half, loaded once.
 
 import asyncio
 import logging
-import os
 import threading
+from typing import Awaitable, Callable
 
-from app_state import ha_translations, init_client, renamer_state
+from app_state import ha_token, ha_translations, init_client, renamer_state, ws_url
 from ha_websocket import HomeAssistantWebSocket
 from json_store import new_lock
 from naming_exception_adoption import adopt_exceptions, forget_missing
 
 logger = logging.getLogger(__name__)
-
-# Reading the registries takes a socket and a second; only one caller does it.
-_loading = new_lock()
 
 # What Home Assistant says when anything the restructurer reads has changed.
 REGISTRY_EVENTS = (
@@ -30,7 +27,7 @@ REGISTRY_EVENTS = (
 
 
 class RegistryWatch:
-    """Knows whether the registries read last are still what Home Assistant holds.
+    """Keeps the registries held here what Home Assistant holds.
 
     Loading once and keeping it meant an entity added after the start stayed
     unknown until the add-on was restarted. Reading afresh on every question
@@ -42,22 +39,38 @@ class RegistryWatch:
     question reads afresh: slower, never stale.
     """
 
-    def __init__(self) -> None:
-        self._listening = False
-        self._changed = True
+    def __init__(self, listening: bool = False) -> None:
+        """``listening`` says a copy is held and current; for tests, which have no Home Assistant."""
+        self._listening = listening
+        self._changed = not listening
         self._thread = None
+        # Reading takes a socket and a tenth of a second; only one caller does it.
+        self._reading = new_lock()
+        self._reads_done = 0
 
-    def up_to_date(self) -> bool:
-        """Whether the copy read last can be answered from."""
+    async def keep_current(self, held: Callable[[], bool], read: Callable[[], Awaitable[bool]]) -> None:
+        """Run ``read`` unless the copy ``held`` reports is still current.
+
+        ``read`` answers whether it succeeded; a failed read vouches for
+        nothing, and the next question tries again.
+        """
+        if held() and self._up_to_date():
+            return
+        asked_after = self._reads_done
+        # Whoever arrives while another caller is reading waits here and then
+        # takes that read, which began after they asked; without this every one
+        # of them would open its own socket and read the whole registry again.
+        with self._reading:
+            if held() and (self._up_to_date() or self._reads_done != asked_after):
+                return
+            # A change arriving during the read marks the copy again.
+            self._changed = False
+            if not await read():
+                self._changed = True
+            self._reads_done += 1
+
+    def _up_to_date(self) -> bool:
         return self._listening and not self._changed
-
-    def reading(self) -> None:
-        """A read starts now; a change arriving during it marks the copy again."""
-        self._changed = False
-
-    def changed(self) -> None:
-        """The copy held is no longer what Home Assistant has."""
-        self._changed = True
 
     def start(self) -> None:
         """Listen from a thread of its own (idempotent)."""
@@ -79,45 +92,30 @@ class RegistryWatch:
                     error,
                 )
             self._listening = False
-            self.changed()
+            self._changed = True
             loop.run_until_complete(asyncio.sleep(pause))
             pause = min(pause * 2, 300)
 
     async def _listen(self) -> None:
-        ws = HomeAssistantWebSocket(_ws_url(), _token())
+        ws = HomeAssistantWebSocket(ws_url(), ha_token())
         await ws.connect()
         try:
             for event in REGISTRY_EVENTS:
                 await ws.subscribe_events(event, None)
             # Whatever changed while nobody listened is not known.
-            self.changed()
+            self._changed = True
             self._listening = True
             logger.info("Watching the registries for changes")
             while True:
                 message = await ws._receive_message()
                 if message.get("type") == "event":
-                    self.changed()
+                    self._changed = True
         finally:
             self._listening = False
             await ws.disconnect()
 
 
 registry_watch = RegistryWatch()
-# Reads finished so far; a caller who waited for one is answered by it.
-_reads_done = 0
-
-
-def _token() -> str:
-    return os.getenv("HA_TOKEN", os.getenv("SUPERVISOR_TOKEN"))
-
-
-def _ws_url() -> str:
-    base_url = os.getenv("HA_URL")
-    return (
-        base_url.replace("https://", "wss://").replace("http://", "ws://") + "/api/websocket"
-        if base_url
-        else "ws://supervisor/core/websocket"
-    )
 
 
 async def sync_ha_language(ws) -> None:
@@ -159,33 +157,21 @@ async def ensure_registry_loaded() -> None:
     if restructurer is None:
         await init_client()
         restructurer = renamer_state["restructurer"]
-    if restructurer.entities and registry_watch.up_to_date():
-        return
-    global _reads_done
-    asked_after = _reads_done
-    # Whoever arrives while the first caller is still reading waits here and
-    # then takes that read, which began after they asked; without this every
-    # one of them would open its own socket and read the whole registry again.
-    with _loading:
-        if restructurer.entities and (registry_watch.up_to_date() or _reads_done != asked_after):
-            return
-        registry_watch.reading()
-        await _load_registry(restructurer)
-        _reads_done += 1
+    await registry_watch.keep_current(lambda: bool(restructurer.entities), lambda: _load_registry(restructurer))
 
 
-async def _load_registry(restructurer) -> None:
-    """Reads the registries once. Runs only under _loading."""
-    ws = HomeAssistantWebSocket(_ws_url(), _token())
+async def _load_registry(restructurer) -> bool:
+    """Read the registries once; whether that worked."""
+    ws = HomeAssistantWebSocket(ws_url(), ha_token())
     try:
         await ws.connect()
         await restructurer.load_structure(ws)
         await sync_ha_language(ws)
         _tidy_entity_rules(restructurer)
+        return True
     except Exception as error:
-        # A failed read vouches for nothing; the next question tries again.
-        registry_watch.changed()
         logger.warning("Could not load the registries: %s", error)
+        return False
     finally:
         try:
             await ws.disconnect()
