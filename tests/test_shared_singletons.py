@@ -149,3 +149,119 @@ def test_the_registry_is_read_once_for_everyone_waiting(counted_registry):
 
     assert counted_registry == [True]
     assert app_state.renamer_state["restructurer"].entities
+
+
+def test_an_entity_added_later_is_known_after_the_registry_says_so(counted_registry, monkeypatch):
+    """A registry change makes the next question read again; no restart needed."""
+    watch = registry.RegistryWatch(listening=True)
+    monkeypatch.setattr(registry, "registry_watch", watch)
+
+    asyncio.run(registry.ensure_registry_loaded())
+    asyncio.run(registry.ensure_registry_loaded())
+    assert counted_registry == [True]
+
+    watch._changes += 1  # what an entity_registry_updated event does
+    asyncio.run(registry.ensure_registry_loaded())
+    assert counted_registry == [True, True]
+
+
+def test_without_the_watch_every_question_reads_afresh(counted_registry, monkeypatch):
+    """Nothing vouches for the copy held, so it is never answered from."""
+    monkeypatch.setattr(registry, "registry_watch", registry.RegistryWatch())
+
+    asyncio.run(registry.ensure_registry_loaded())
+    asyncio.run(registry.ensure_registry_loaded())
+
+    assert counted_registry == [True, True]
+
+
+def test_a_change_during_a_read_is_not_lost():
+    """An event arriving while the registries are read marks the copy again."""
+    watch = registry.RegistryWatch(listening=True)
+    reads = []
+
+    async def read():
+        reads.append(True)
+        watch._changes += 1  # an event lands mid-read
+        return True
+
+    asyncio.run(watch.keep_current(lambda: False, read))
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert reads == [True, True]
+
+
+def test_a_failed_read_vouches_for_nothing():
+    """A read that failed leaves the copy unconfirmed, so the next question reads again."""
+    watch = registry.RegistryWatch(listening=True)
+    reads = []
+
+    async def read():
+        reads.append(True)
+        return False
+
+    asyncio.run(watch.keep_current(lambda: False, read))
+    # The failed read brought nothing, so nothing is held.
+    asyncio.run(watch.keep_current(lambda: False, read))
+
+    assert reads == [True, True]
+
+
+def test_a_caller_does_not_take_a_read_still_in_flight_for_current():
+    """The copy counts as current only once the read that brings it has finished."""
+    watch = registry.RegistryWatch(listening=True)
+    watch._changes += 1  # an entity was added
+    seen = []
+
+    async def read():
+        # Another caller asks while this read is still running.
+        seen.append(watch._up_to_date())
+        return True
+
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert seen == [False]
+    assert watch._up_to_date()
+
+
+def test_a_waiter_does_not_take_a_read_that_missed_a_change():
+    """An entity added while another caller was reading is not lost to whoever waited."""
+    watch = registry.RegistryWatch(listening=True)
+    watch._changes += 1
+    reads = []
+
+    async def read():
+        reads.append(True)
+        if len(reads) == 1:
+            watch._changes += 1  # the event lands while this read runs
+        return True
+
+    asked_before = watch._reads_started
+    asyncio.run(watch.keep_current(lambda: True, read))
+    # A second caller that asked before the first read began:
+    watch_asked = watch._last_good_read > asked_before and watch._read_at == watch._changes
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert not watch_asked
+    assert reads == [True, True]
+
+
+def test_two_callers_on_one_event_loop_read_once():
+    """The MCP server asks from one loop; the second caller must wait, not read alongside."""
+    watch = registry.RegistryWatch(listening=True)
+    watch._changes += 1
+    held = []
+    reads = []
+
+    async def read():
+        reads.append(True)
+        await asyncio.sleep(0.05)
+        held.append(True)
+        return True
+
+    async def both():
+        await asyncio.gather(watch.keep_current(lambda: bool(held), read), watch.keep_current(lambda: bool(held), read))
+
+    asyncio.run(both())
+
+    assert reads == [True]
