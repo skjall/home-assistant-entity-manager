@@ -5,11 +5,11 @@
 # worse, the other way round. One list, read by both: .pre-commit-config.yaml
 # carries the same three versions, and `pre-commit autoupdate` is what moves
 # them, both at once.
-black==26.10.1
+black==26.12.0
 isort==9.0.2
-flake8==7.4.1
+flake8==7.5.0
 
 # Runs the hooks themselves; install with
 #   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt -r requirements-test.txt
 #   .venv/bin/pre-commit install --hook-type pre-commit --hook-type commit-msg
-pre-commit==4.6.2
+pre-commit==4.7.0
