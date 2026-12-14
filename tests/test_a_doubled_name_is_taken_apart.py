@@ -124,3 +124,10 @@ def test_a_noted_type_part_that_is_the_device_name_alone_is_not_emptied(restruct
     restructurer.build_naming_context("light.spot", {})
 
     assert restructurer.naming_state.get("reg-spot")["base_entity"] == DEVICE
+
+
+def test_only_the_one_doubled_copy_comes_off(restructurer):
+    noted = f"{DEVICE} {DEVICE} Licht"
+    cleaned = restructurer._without_the_device_in_front(noted, f"{DEVICE} {noted}", restructurer.entities["light.spot"])
+
+    assert cleaned == f"{DEVICE} Licht"
