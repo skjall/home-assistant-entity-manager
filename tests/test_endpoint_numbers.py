@@ -84,3 +84,26 @@ def test_a_lone_endpoint_keeps_a_number_that_is_part_of_its_name(restructurer):
     restructurer.entities["event.taste_1"]["original_name"] = "Kanal 3 (1)"
 
     assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Kanal 3"
+
+
+@pytest.mark.parametrize(
+    "standing, expected",
+    [
+        ("Taste Links", "Taste Links"),
+        ("Badezimmer Button Fertigmachen Taste Links", "Taste Links"),
+        ("Taste (1) Links", "Taste (1) Links"),
+    ],
+)
+def test_a_name_somebody_wrote_gets_no_number_added(restructurer, standing, expected):
+    """Their wording already tells the buttons apart."""
+    restructurer.entities["event.taste_1"]["name"] = standing
+
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == expected
+
+
+def test_a_number_a_rule_writes_is_left_as_written(restructurer):
+    """A lone endpoint: Matter's "(1)" on the supplied name goes, a "(1)" in the rule's target stays."""
+    del restructurer.entities["event.taste_2"]
+    resolution = restructurer._with_endpoint_number({"value": "Licht (1)"}, restructurer.entities["event.taste_1"])
+
+    assert resolution["value"] == "Licht (1)"

@@ -1122,14 +1122,17 @@ class EntityRestructurer:
         return value
 
     def _with_endpoint_number(self, resolution: Dict[str, Any], registry: Dict[str, Any]) -> Dict[str, Any]:
-        """The resolved type part ending in the endpoint number, where siblings need it."""
+        """The resolved type part ending in the endpoint number, where siblings need it.
+
+        What the rules answered is left as they answered it - a "(1)" a rule
+        writes is the user's - and the number is added only where it does not
+        end the value already.
+        """
         _, kept = self._endpoint_number(registry)
-        value = self._without_endpoint_number(resolution.get("value") or "", registry)
-        if kept and value:
-            value = f"{value} {kept}"
-        if value == resolution.get("value"):
+        value = resolution.get("value") or ""
+        if not kept or not value or value.endswith(f" {kept}"):
             return resolution
-        return {**resolution, "value": value}
+        return {**resolution, "value": f"{value} {kept}"}
 
     @staticmethod
     def _without_device_prefix(name: str, prefixes: Tuple[str, ...]) -> str:
@@ -1374,6 +1377,7 @@ class EntityRestructurer:
             return self._with_endpoint_number(resolution, registry)
 
         native = (registry.get("original_name"), state.get("original_name"))
+        standing_won = False
         name = next((candidate for candidate in native if candidate), None)
         if name:
             name = self._without_device_prefix(name, prefixes) or None
@@ -1398,17 +1402,25 @@ class EntityRestructurer:
             if standing and not self._carries_prefix(standing, prefixes):
                 if self._says_more(standing, name) or self._only_puts_something_in_front(name, standing):
                     name = standing
+                    standing_won = True
         # The number goes before anything decides the name, so a rule and a name
         # from Home Assistant both cover every endpoint; it comes back after.
+        # A standing name that wins is somebody's own wording and gets no number
+        # added - unless it ended in the endpoint number already, as a name an
+        # earlier run of this add-on wrote does.
+        keeps_its_wording = False
         if name:
-            name = self._without_endpoint_number(name, registry)
+            bare = self._without_endpoint_number(name, registry)
+            keeps_its_wording = standing_won and bare == name
+            name = bare
         # A host name or a hardware address identifies the machine, not what the
         # entity is; the sources below know better than "WAP-001-230.h01.lh.lan".
         unnamed = name is not None and self.is_identifier(name)
         if unnamed:
             name = None
         if name is not None:
-            return self._with_endpoint_number(self._resolve_supplied_name(name, entity_id, registry), registry)
+            resolution = self._resolve_supplied_name(name, entity_id, registry)
+            return resolution if keeps_its_wording else self._with_endpoint_number(resolution, registry)
 
         # ``name`` fields may hold a name this add-on wrote on a previous run.
         # Unwind the entity template before reusing them, otherwise each run
