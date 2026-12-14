@@ -32,3 +32,19 @@ def _requests_arrive_through_ingress(monkeypatch):
         return client
 
     monkeypatch.setattr(web_ui.app, "test_client", test_client)
+
+
+@pytest.fixture(autouse=True)
+def _the_registry_a_test_sets_is_current(monkeypatch):
+    """A registry a test puts in place is the one Home Assistant holds.
+
+    In the running add-on a watch on Home Assistant says when the registries
+    changed; a test has no Home Assistant to watch, and would otherwise try to
+    read one. Tests about the watch build their own.
+    """
+    import registry
+
+    watch = registry.RegistryWatch()
+    watch._listening = True
+    watch.reading()
+    monkeypatch.setattr(registry, "registry_watch", watch)

@@ -149,3 +149,38 @@ def test_the_registry_is_read_once_for_everyone_waiting(counted_registry):
 
     assert counted_registry == [True]
     assert app_state.renamer_state["restructurer"].entities
+
+
+def test_an_entity_added_later_is_known_after_the_registry_says_so(counted_registry, monkeypatch):
+    """A registry change makes the next question read again; no restart needed."""
+    watch = registry.RegistryWatch()
+    watch._listening = True
+    monkeypatch.setattr(registry, "registry_watch", watch)
+
+    asyncio.run(registry.ensure_registry_loaded())
+    asyncio.run(registry.ensure_registry_loaded())
+    assert counted_registry == [True]
+
+    watch.changed()
+    asyncio.run(registry.ensure_registry_loaded())
+    assert counted_registry == [True, True]
+
+
+def test_without_the_watch_every_question_reads_afresh(counted_registry, monkeypatch):
+    """Nothing vouches for the copy held, so it is never answered from."""
+    monkeypatch.setattr(registry, "registry_watch", registry.RegistryWatch())
+
+    asyncio.run(registry.ensure_registry_loaded())
+    asyncio.run(registry.ensure_registry_loaded())
+
+    assert counted_registry == [True, True]
+
+
+def test_a_change_during_a_read_is_not_lost():
+    """An event arriving while the registries are read marks the copy again."""
+    watch = registry.RegistryWatch()
+    watch._listening = True
+    watch.reading()
+    watch.changed()
+
+    assert not watch.up_to_date()

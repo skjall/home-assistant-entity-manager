@@ -36,7 +36,7 @@ from jobs import new_job
 import mcp_server
 import naming_service
 from reference_cache import get_reference_checker, invalidate_reference_checker_cache
-from registry import sync_ha_language
+from registry import registry_watch, sync_ha_language
 from routes_entities import entities as entity_routes
 from routes_naming import (
     SETTINGS_SECTIONS,
@@ -2289,6 +2289,9 @@ if __name__ == "__main__":
     # background worker before serving requests.
     renamer_state["worker"].reconcile_on_start()
     renamer_state["worker"].start()
+    # Notice registry changes, so an entity added after the start is known
+    # without a restart.
+    registry_watch.start()
 
     # Set WEB_UI_DEV_SERVER=1 for the Werkzeug development server, which has a
     # reloader and readable tracebacks.
