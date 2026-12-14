@@ -457,5 +457,8 @@ def report_line(entry: Dict) -> Tuple[str, str]:
     A store is not the user's to edit - the integration would write over it -
     so it is its own step, not one more line of YAML.
     """
-    text = f"{entry['in_object'] or entry['path']} - {entry['path']}:{entry['line']} - {entry['replace']} -> {entry['with']}"
-    return ("IN_A_STORE" if entry.get("in_a_store") else "BY_HAND"), text
+    where = f"{entry['path']}:{entry['line']} - {entry['replace']} -> {entry['with']}"
+    if entry.get("in_a_store"):
+        # A store names nothing a line belongs to; the path is the whole answer.
+        return "IN_A_STORE", where
+    return "BY_HAND", f"{entry['in_object'] or entry['path']} - {where}"

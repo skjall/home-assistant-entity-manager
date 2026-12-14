@@ -604,7 +604,7 @@
     "step_not_carried": "Non reporté",
     "step_unreachable": "À reprendre",
     "step_by_hand": "Dans ton YAML",
-    "step_in_a_store": "Dans le stockage d'une intégration",
+    "step_in_a_store": "Ancien id dans une intégration",
     "step_error": "Erreur",
     "follow_up": "Cette partie vous revient",
     "follow_up_hint": "Ces références nomment toujours l'ancienne entité et ne peuvent pas être modifiées d'ici.",

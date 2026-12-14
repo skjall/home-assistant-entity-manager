@@ -604,7 +604,7 @@
     "step_not_carried": "Sin actualizar",
     "step_unreachable": "Requiere tu mano",
     "step_by_hand": "En tu YAML",
-    "step_in_a_store": "En el almacén de una integración",
+    "step_in_a_store": "Id antiguo en integración",
     "step_error": "Error",
     "follow_up": "Esta parte te toca a ti",
     "follow_up_hint": "Estas referencias siguen nombrando la entidad antigua y no se pueden cambiar desde aquí.",
