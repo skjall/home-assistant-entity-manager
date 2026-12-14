@@ -38,6 +38,17 @@ logger = logging.getLogger(__name__)
 naming = Blueprint("naming", __name__)
 
 
+@naming.before_request
+def _registry_first() -> None:
+    """Every naming route answers from the registry, so it is read before any of them.
+
+    One place rather than one call per route: a route that forgot it answered
+    "unknown entity" for everything right after a restart, until some other
+    request happened to read the registry.
+    """
+    asyncio.run(ensure_registry_loaded())
+
+
 @naming.route("/api/naming_templates", methods=["GET", "PUT"])
 def naming_templates_config() -> Any:
     """Read or update the active naming templates."""
@@ -121,12 +132,6 @@ def naming_templates_sample() -> Any:
 
     ``entity_id`` asks for one by name, ``pick=random`` for any other one.
     """
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     restructurer = renamer_state.get("restructurer")
     if not restructurer or not restructurer.entities:
         return jsonify({"context": SAMPLE_FALLBACK, "entity_id": None})
@@ -153,12 +158,6 @@ def naming_templates_sample() -> Any:
 @naming.route("/api/naming_templates/sample/entities")
 def naming_templates_sample_entities() -> Any:
     """Every entity the preview can use, for the search field to filter."""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     restructurer = renamer_state.get("restructurer")
     if not restructurer or not restructurer.entities:
         return jsonify({"entities": []})
@@ -724,12 +723,6 @@ def naming_rules_collection():
         affected = _rule_affected_counts(renamer_state.get("restructurer"), rules)
         return jsonify({"rule": _rule_payload(rule, affected, _entity_ids_by_registry_id())})
 
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     _repair_rule_kinds(renamer_state.get("restructurer"), rules)
     affected = _rule_affected_counts(renamer_state.get("restructurer"), rules)
     language = request.args.get("lang") or rules.language
@@ -767,13 +760,6 @@ def rule_entities(rule_id: str):
     rule = next((one for one in rules.rules if one["id"] == rule_id), None)
     if rule is None:
         return jsonify({"error": "unknown rule"}), 404
-
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
 
     restructurer = renamer_state.get("restructurer")
     if restructurer is None or not restructurer.entities:
@@ -820,12 +806,6 @@ def rule_entities(rule_id: str):
 def naming_rules_unused():
     """The rules no entity in this home matches, and a way to be rid of them."""
     rules = renamer_state["naming_rules"]
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     restructurer = renamer_state.get("restructurer")
     affected = _rule_affected_counts(restructurer, rules)
     if affected is None:
@@ -1136,9 +1116,6 @@ def naming_preview():
         return jsonify({"error": error}), 400
     entity_id = sanitize_string(data.get("entity_id"), max_length=255)
     type_value = data.get("type_value")
-    # Right after a restart nothing has read the registry yet, and every
-    # entity would be answered as unknown until some other request did.
-    asyncio.run(ensure_registry_loaded())
     restructurer = renamer_state.get("restructurer")
     entity = restructurer.entities.get(entity_id) if restructurer else None
     if not entity:
