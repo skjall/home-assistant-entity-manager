@@ -1479,9 +1479,9 @@ class EntityRestructurer:
             base = self._strip_applied_entity_name(applied, prefixes, context)
             # Deliberately not "is not None": an empty type part is a name
             # built out of area and device alone, and there is nothing in it to
-            # resolve. The type then comes from the state below, and from the
-            # domain where the state has nothing either - which is how such an
-            # entity gets called "Switch" rather than nothing at all.
+            # resolve. The type then comes from the state below; where that has
+            # nothing either, a main entity is called like its device and one
+            # without a device after its domain.
             if base:
                 return self._resolve_supplied_name(base, entity_id, registry, won_by="legacy_parse")
 
@@ -1506,6 +1506,13 @@ class EntityRestructurer:
             supplied = self.ha_translations.device_class_name(entity_id.partition(".")[0], device_class, self.language)
             if supplied:
                 return plain(supplied, "device_class")
+        # Nothing supplied at all - no name, no translation key, no device
+        # class - is how Home Assistant marks a device's main entity: it shows
+        # the device name alone. The name follows that instead of tacking on
+        # the domain ("Abdeckung", "Geräteortung"), which no rule could take
+        # off again. Rules still have their say on the empty type part.
+        if registry.get("device_id") and not registry.get("translation_key") and not device_class:
+            return self._resolve_supplied_name("", entity_id, registry, won_by="fallback")
         entity_type = self.get_entity_type(entity_id, device_class)
         return plain(entity_type.replace("_", " ").title(), "device_class" if device_class else "fallback")
 
