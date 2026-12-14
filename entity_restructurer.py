@@ -613,7 +613,8 @@ class EntityRestructurer:
             if name and f"{name} {name} ".casefold() in f"{applied} ".casefold():
                 # The one copy Home Assistant put in front, no more.
                 cleaned = self._take_prefixes_off(noted, (name,), once=True)
-                return cleaned or noted
+                if cleaned and cleaned != noted:
+                    return cleaned
         return noted
 
     @staticmethod

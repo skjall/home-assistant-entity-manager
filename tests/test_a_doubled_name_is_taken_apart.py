@@ -131,3 +131,15 @@ def test_only_the_one_doubled_copy_comes_off(restructurer):
     cleaned = restructurer._without_the_device_in_front(noted, f"{DEVICE} {noted}", restructurer.entities["light.spot"])
 
     assert cleaned == f"{DEVICE} Licht"
+
+
+def test_the_integrations_device_name_is_tried_too(restructurer):
+    """Doubled under the user's device name, noted under the integration's: each is tried."""
+    entry = restructurer.entities["light.spot"]
+    applied = f"{DEVICE} {DEVICE} Eve Energy 20EBO8301 Licht"
+
+    assert restructurer._without_the_device_in_front("Eve Energy 20EBO8301 Licht", applied, entry) == (
+        "Eve Energy 20EBO8301 Licht"
+    )
+    applied = "Eve Energy 20EBO8301 Eve Energy 20EBO8301 Licht"
+    assert restructurer._without_the_device_in_front("Eve Energy 20EBO8301 Licht", applied, entry) == "Licht"
