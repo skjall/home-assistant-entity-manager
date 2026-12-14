@@ -657,7 +657,8 @@ OPERATIONS: List[Operation] = [
         "get",
         "dependencies",
         "Everything that refers to one entity.",
-        "Ask before renaming or deleting, to know what will be rewritten.",
+        "Ask before renaming or deleting, to know what will be rewritten. Files and Stores list "
+        "what a rename cannot rewrite: YAML kept by hand and integration stores, read where scan_yaml is on.",
         tag="References",
     ),
     Operation(

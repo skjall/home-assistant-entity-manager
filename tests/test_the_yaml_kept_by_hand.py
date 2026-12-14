@@ -150,13 +150,19 @@ def test_only_the_domains_asked_for_are_listed(config):
     assert "sensor.balkon_ventil_geratestatus" in found
 
 
-def test_the_storage_directory_is_never_read(tmp_path):
-    """`.storage` is Home Assistant's own state, not configuration kept by hand."""
+def test_the_storage_directory_is_never_read_as_configuration_kept_by_hand(tmp_path):
+    """`.storage` is state the integrations keep, not configuration kept by hand.
+
+    What names an entity there is reported as a store (see
+    test_integration_stores), never as a file for the user to edit.
+    """
     (tmp_path / "configuration.yaml").write_text(CONFIGURATION, encoding="utf-8")
     (tmp_path / ".storage").mkdir()
     (tmp_path / ".storage" / "thing.yaml").write_text("entity_id: sensor.old_one\n", encoding="utf-8")
+    files = ConfigFiles(str(tmp_path))
 
-    assert ConfigFiles(str(tmp_path)).mentions("sensor.old_one") == []
+    assert not any(path.startswith(".storage") for path in files.files())
+    assert all(one.in_a_store for one in files.mentions("sensor.old_one"))
 
 
 def test_a_file_nothing_includes_is_not_part_of_the_configuration(tmp_path):

@@ -576,6 +576,10 @@ class ReferenceChecker:
             if entity_id in existing or entity_id.split(".", 1)[0] not in self.VALID_DOMAINS:
                 continue
             for one in mentions:
+                # A store is the integration's to keep, and strings in it that
+                # look like entity ids are not all references.
+                if one.in_a_store:
+                    continue
                 shown = self.config_files.shown_as(one.path)
                 holder = self.config_files.holder_of(one)
                 found.append(

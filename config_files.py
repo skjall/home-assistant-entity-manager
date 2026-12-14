@@ -52,6 +52,23 @@ SKIPPED_DIRECTORIES = {
     "www",
 }
 
+# Integrations keep their own settings in `.storage`, and some name entities
+# there - a floor plan that reads a door sensor, a counter that watches a
+# socket. Nothing carries a rename into them: the integration holds the store
+# in memory and would write over any edit from outside. What these hold is
+# kept current by Home Assistant itself, is the history of what happened, or is
+# a dashboard a rename already rewrites - none of it is a reference to report.
+STORES = ".storage"
+NOT_A_REFERENCE_IN_A_STORE = (
+    "core.",  # the registries, and config entries: helper options are rewritten (see helper_options)
+    "homeassistant.exposed_entities",  # follows a rename by itself
+    "lovelace",  # dashboards, rewritten on rename (see lovelace_updater)
+    "trace.",  # traces of past runs
+    "spook.",  # its log of renames and the repairs dismissed
+)
+# Copies somebody set aside: `core.entity_registry.backup`, `….bak-20260916`.
+_SET_ASIDE = re.compile(r"\.(?:bak|backup)(?:\b|[-_.\d])")
+
 # Where config.json asks for the mount, and where the Supervisor puts it when a
 # version of config.json asked for no path.
 LIKELY_ROOTS = ("/config", "/homeassistant")
@@ -116,6 +133,11 @@ class Mention:
         self.text = text
         self.entity_id = entity_id
 
+    @property
+    def in_a_store(self) -> bool:
+        """Whether an integration's store holds this line, rather than YAML a user keeps."""
+        return self.path.startswith(STORES + "/")
+
     def to_dict(self) -> Dict:
         return {
             "path": self.path,
@@ -123,6 +145,7 @@ class Mention:
             "line": self.line,
             "text": self.text,
             "entity_id": self.entity_id,
+            "in_a_store": self.in_a_store,
         }
 
     def __repr__(self) -> str:  # pragma: no cover - for test output
@@ -256,6 +279,24 @@ class ConfigFiles:
         self._files = found
         return found
 
+    def stores(self) -> List[str]:
+        """The integration stores that may name an entity, relative to the root."""
+        folder = os.path.join(self.root, STORES)
+        if not self.available() or not os.path.isdir(folder):
+            return []
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError as error:  # noqa: BLE001 - the YAML is still read
+            logger.warning("Could not list %s: %s", folder, error)
+            return []
+        return [
+            f"{STORES}/{name}"
+            for name in names
+            if os.path.isfile(os.path.join(folder, name))
+            and not name.startswith(NOT_A_REFERENCE_IN_A_STORE)
+            and not _SET_ASIDE.search(name)
+        ]
+
     def _lines(self, relative: str) -> Iterable:
         full = os.path.join(self.root, relative)
         try:
@@ -282,16 +323,18 @@ class ConfigFiles:
         return list(self.index().get(entity_id, []))
 
     def every_mention(self, domains: Optional[Iterable[str]] = None) -> Dict[str, List[Mention]]:
-        """Every entity named anywhere in those files, with where it is named."""
+        """Every entity named anywhere in those files and stores, with where it is named."""
         allowed = set(domains) if domains else None
         found: Dict[str, List[Mention]] = {}
-        for relative in self.files():
+        for relative in self.files() + self.stores():
+            in_a_store = relative.startswith(STORES + "/")
             for number, line in self._lines(relative):
                 if len(line) > _LONGEST_USEFUL_LINE:
                     continue
                 # Home Assistant does not read a comment, so nothing in one is
                 # a reference: nothing breaks there and there is nothing to fix.
-                comment = _COMMENT_STARTS.search(line)
+                # A store is JSON, which has none.
+                comment = None if in_a_store else _COMMENT_STARTS.search(line)
                 if comment:
                     line = line[: comment.start()]
                 stripped = line.strip()
@@ -377,6 +420,7 @@ def out_of_reach(old_entity_id: str, new_entity_id: str, files: Optional[ConfigF
                 "in_object": holder.described() if holder else "",
                 "object_id": (holder.object_id if holder else None),
                 "trail": " → ".join(holder.trail) if holder else "",
+                "in_a_store": one.in_a_store,
             }
         )
     return found

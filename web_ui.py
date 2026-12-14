@@ -25,6 +25,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import access
 from app_state import UNASSIGNED_AREA, ensure_mqtt_bridge, init_client, renamer_state
 import asgi
+import config_files
 from config_files import out_of_reach as references_out_of_reach
 import core_readiness
 from dependency_updater import DependencyUpdater
@@ -1603,6 +1604,15 @@ async def _get_dependencies_async(entity_id):
     except Exception as e:
         logger.error(f"Fehler beim Laden der Dependencies: {e}")
         dependencies = {"error": str(e)}
+
+    # Files and integration stores, where the user has the reading on. They
+    # are read from the mount, not asked of Home Assistant, so they answer
+    # even when it does not - and nothing carries a rename into them.
+    files = config_files.shared()
+    if files.available():
+        for one in files.mentions(entity_id):
+            group = "Stores" if one.in_a_store else "Files"
+            dependencies.setdefault(group, []).append(f"{files.shown_as(one.path)}:{one.line}")
 
     return jsonify(dependencies)
 
