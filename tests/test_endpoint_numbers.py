@@ -122,3 +122,9 @@ def test_a_noted_number_goes_once_the_sibling_is_gone(restructurer, state):
     del restructurer.entities["event.taste_2"]
 
     assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste"
+
+
+def test_a_bracket_from_another_integration_is_no_sibling(restructurer):
+    restructurer.entities["event.taste_2"]["platform"] = "zwave_js"
+
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste"

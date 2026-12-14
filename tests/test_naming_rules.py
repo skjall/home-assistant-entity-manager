@@ -673,6 +673,7 @@ def test_an_endpoint_number_that_tells_siblings_apart_stays(restructurer):
         "id": "reg-second",
         "entity_id": "number.x_second",
         "device_id": "dev-two",
+        "platform": entity.get("platform"),
         "original_name": "Identifizieren (2)",
     }
 

@@ -1100,7 +1100,9 @@ class EntityRestructurer:
         siblings = 0
         if device_id:
             for other in self.entities.values():
-                if other.get("device_id") != device_id:
+                # Siblings are endpoints of the same integration; another one
+                # on the device writing "(1)" into a name is not one of them.
+                if other.get("device_id") != device_id or other.get("platform") != registry.get("platform"):
                     continue
                 other_match = _ENDPOINT_NUMBER.match(other.get("original_name") or "")
                 if other_match and other_match.group(1) == match.group(1):
