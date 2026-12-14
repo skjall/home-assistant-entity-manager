@@ -38,14 +38,33 @@ logger = logging.getLogger(__name__)
 naming = Blueprint("naming", __name__)
 
 
+# The naming routes that answer from their own stores alone. Everything else
+# reads the registry first, so a new route is covered without being listed.
+_WITHOUT_REGISTRY = {
+    "get_type_mappings",
+    "set_user_type_mapping",
+    "delete_user_type_mapping",
+    "learn_type_mapping",
+    "get_ha_language",
+    "naming_templates_config",
+    "naming_settings",
+    "naming_migration",
+    "naming_migration_resolve",
+    "naming_exception_delete",
+    "naming_exception_ignore",
+}
+
+
 @naming.before_request
 def _registry_first() -> None:
-    """Every naming route answers from the registry, so it is read before any of them.
+    """The naming routes answer from the registry, so it is read before any of them.
 
     One place rather than one call per route: a route that forgot it answered
     "unknown entity" for everything right after a restart, until some other
     request happened to read the registry.
     """
+    if (request.endpoint or "").rpartition(".")[2] in _WITHOUT_REGISTRY:
+        return
     asyncio.run(ensure_registry_loaded())
 
 

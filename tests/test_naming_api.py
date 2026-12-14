@@ -618,8 +618,21 @@ def test_a_preview_right_after_a_restart_reads_the_registry_first(unread_registr
     assert response.get_json()["rendered"]["entity_id"] == "number.kuche_deckenleuchte_effect_speed"
 
 
-def test_every_naming_route_reads_the_registry_first(unread_registry):
+def test_the_supplied_names_read_the_registry_first(unread_registry):
     """Not only the preview: the supplied names were an empty list after a restart."""
     originals = unread_registry.get("/api/naming/originals").get_json()["originals"]
 
     assert {item["key"] for item in originals} == {"effect_speed"}
+
+
+def test_a_route_that_needs_no_registry_does_not_wait_for_it(client, monkeypatch):
+    """The settings answer from their own store, also while Home Assistant is away."""
+    asked = []
+
+    async def load():
+        asked.append(True)
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+
+    assert client.get("/api/naming/settings").status_code == 200
+    assert asked == []

@@ -16,6 +16,7 @@ from entity_restructurer import EntityRestructurer
 from naming_overrides import NamingOverrides
 from naming_rules import NamingRules
 from naming_templates import NamingTemplates
+import routes_naming
 from type_mappings import DEFAULT_SYSTEM_MAPPINGS, TypeMappings
 import web_ui
 
@@ -64,7 +65,7 @@ def client(tmp_path, monkeypatch):
     ):
         monkeypatch.setitem(web_ui.renamer_state, key, value)
     # The registry is already there; asking Home Assistant for it would hang.
-    monkeypatch.setattr(web_ui, "ensure_registry_loaded", _already_loaded, raising=False)
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", _already_loaded)
     web_ui.app.config["TESTING"] = True
     return web_ui.app.test_client(), rules
 
