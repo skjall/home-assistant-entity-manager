@@ -589,12 +589,29 @@ class EntityRestructurer:
             # "" means the template matched and the type part was empty;
             # None means no template matched. Only the latter falls through.
             if extracted is not None:
-                return extracted
-        for prefix in filter(None, prefixes):
-            if name.lower() == prefix.lower():
-                return ""
-            if name.lower().startswith(prefix.lower() + " "):
-                name = name[len(prefix) :].strip()
+                return self._take_prefixes_off(extracted, prefixes)
+        return self._take_prefixes_off(name, prefixes)
+
+    @staticmethod
+    def _take_prefixes_off(name: str, prefixes: Tuple[str, ...]) -> str:
+        """``name`` without the area and device names in front of it, however often they stand there.
+
+        Once is not enough: Home Assistant 2026.12 puts the device name in
+        front of every stored name, and a name stored whole before that shows
+        it twice - "Kammer IT Steckdose Kammer IT Steckdose Schalter". Taken
+        off once, the second copy became the type part and was rendered again.
+        Longest first, so a device name that begins with the area's goes whole.
+        """
+        known = sorted({prefix for prefix in prefixes if prefix}, key=len, reverse=True)
+        taken = True
+        while name and taken:
+            taken = False
+            for prefix in known:
+                if name.lower() == prefix.lower():
+                    return ""
+                if name.lower().startswith(prefix.lower() + " "):
+                    name = name[len(prefix) :].strip()
+                    taken = True
         return name
 
     def type_in_the_current_name(
@@ -637,18 +654,7 @@ class EntityRestructurer:
         # are taken off by hand afterwards - as many as sit in front, since an
         # integration may have written both the area and a device name of the
         # day into it.
-        kept = self._strip_applied_entity_name(written, prefixes, context)
-        known = sorted({prefix for prefix in prefixes if prefix}, key=len, reverse=True)
-        taken = True
-        while kept and taken:
-            taken = False
-            for prefix in known:
-                if kept.lower() == prefix.lower():
-                    return ""
-                if kept.lower().startswith(prefix.lower() + " "):
-                    kept = kept[len(prefix) :].strip()
-                    taken = True
-        return kept
+        return self._strip_applied_entity_name(written, prefixes, context)
 
     def _resolve_supplied_name(
         self, name: str, entity_id: str, registry: Dict[str, Any], won_by: str = "original"
@@ -1399,11 +1405,7 @@ class EntityRestructurer:
 
         name = state.get("attributes", {}).get("friendly_name")
         if name is not None:
-            for prefix in filter(None, prefixes):
-                if name.lower() == prefix.lower():
-                    name = ""
-                elif name.lower().startswith(prefix.lower() + " "):
-                    name = name[len(prefix) :].strip()
+            name = self._take_prefixes_off(name, prefixes)
             if name and not self.is_identifier(name):
                 return plain(name, "original")
 
