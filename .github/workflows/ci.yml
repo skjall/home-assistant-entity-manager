@@ -57,7 +57,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
 
       # static/ is built, not committed, and the asset tests read what is
       # served from it - without this they fail on a file that is simply
@@ -78,7 +78,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Install + build frontend
         run: |
@@ -160,7 +160,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Set up Python
         uses: actions/setup-python@v7
