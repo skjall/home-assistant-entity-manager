@@ -99,3 +99,28 @@ def test_an_area_at_the_front_of_a_noted_type_part_stays(restructurer):
     assert restructurer._our_note(restructurer.entities["light.spot"]) is not None
 
     assert restructurer.build_naming_context("light.spot", {})["entity"] == "Kammer Licht"
+
+
+def test_a_type_part_chosen_to_begin_with_the_device_name_stays(restructurer):
+    """Not doubled when it was applied: the user meant it."""
+    restructurer.entities["light.spot"]["name"] = f"{DEVICE} Zone"
+    del restructurer.entities["light.spot"]["next_name_part"]  # an older Home Assistant shows what is stored
+    restructurer.naming_state.record(
+        "reg-spot", applied_name=f"{DEVICE} Zone", applied_entity_id="light.spot", base_entity=f"{DEVICE} Zone"
+    )
+    assert restructurer._our_note(restructurer.entities["light.spot"]) is not None
+
+    assert restructurer.build_naming_context("light.spot", {})["entity"] == f"{DEVICE} Zone"
+
+
+def test_a_noted_type_part_that_is_the_device_name_alone_is_not_emptied(restructurer):
+    restructurer.reading_only = False
+    restructurer.entities["light.spot"]["name"] = DEVICE
+    doubled = f"{DEVICE} {DEVICE}"
+    restructurer.naming_state.record(
+        "reg-spot", applied_name=doubled, applied_entity_id="light.spot", base_entity=DEVICE
+    )
+
+    restructurer.build_naming_context("light.spot", {})
+
+    assert restructurer.naming_state.get("reg-spot")["base_entity"] == DEVICE

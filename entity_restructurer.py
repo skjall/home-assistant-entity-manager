@@ -592,7 +592,7 @@ class EntityRestructurer:
                 return self._take_prefixes_off(extracted, prefixes)
         return self._take_prefixes_off(name, prefixes)
 
-    def _without_the_device_in_front(self, noted: str, registry: Dict[str, Any]) -> str:
+    def _without_the_device_in_front(self, noted: str, applied: str, registry: Dict[str, Any]) -> str:
         """A noted type part without the device name Home Assistant put in front of it.
 
         Names applied while they showed the device twice (Home Assistant
@@ -602,10 +602,18 @@ class EntityRestructurer:
         names: the area or a model at the front of a type part is wording
         somebody may have chosen. The caller writes the cleaned part back, so
         the note is corrected once rather than on every read.
+
+        Only where the name applied with the note (``applied``) shows the
+        device twice in a row - the mark of that bug; a type part that merely
+        begins with the device's name is left as it was chosen. And never down
+        to nothing: a type part that is the device name alone stays.
         """
         device = self.devices.get(registry.get("device_id") or "", {})
-        names = tuple(name for name in (ha_names.device_name(device), device.get("name")) if name)
-        return self._take_prefixes_off(noted, names)
+        for name in (ha_names.device_name(device), device.get("name")):
+            if name and f"{name} {name} ".casefold() in f"{applied} ".casefold():
+                cleaned = self._take_prefixes_off(noted, (name,))
+                return cleaned or noted
+        return noted
 
     @staticmethod
     def _take_prefixes_off(name: str, prefixes: Tuple[str, ...], once: bool = False, separator: str = " ") -> str:
@@ -1377,7 +1385,7 @@ class EntityRestructurer:
             # answer can be one noted with the device in front of it.
             correction = None
             if noted and written and not (through_rules and canon(through_rules["value"]) == canon(written)):
-                cleaned = self._without_the_device_in_front(written, registry)
+                cleaned = self._without_the_device_in_front(written, note.get("applied_name") or "", registry)
                 if cleaned != written:
                     correction = written = cleaned
             if through_rules and written and canon(through_rules["value"]) == canon(written):
