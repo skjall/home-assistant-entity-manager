@@ -1107,16 +1107,19 @@ class EntityRestructurer:
                     siblings += 1
         return match.group(2), match.group(2) if siblings > 1 else ""
 
-    def _without_endpoint_number(self, value: str, registry: Dict[str, Any]) -> str:
+    def _without_endpoint_number(self, value: str, registry: Dict[str, Any], ours: bool = False) -> str:
         """``value`` without the endpoint number at its end, however a run wrote it.
 
-        Matter's "(1)" always goes; a plain "1" only where the number is kept,
-        since it comes back then - elsewhere a trailing number is the name's own.
+        Matter's "(1)" always goes. A plain "1" goes where the number is kept,
+        since it comes back then, and from a type part this add-on wrote
+        (``ours``) - written while a sibling still needed it, it must not stay
+        once the sibling is gone. Elsewhere a trailing number is the name's own.
         """
         supplied, kept = self._endpoint_number(registry)
         if not supplied or not value:
             return value
-        for written in (f" ({supplied})", f"({supplied})") + ((f" {supplied}",) if kept else ()):
+        plain = (f" {supplied}",) if kept or ours else ()
+        for written in (f" ({supplied})", f"({supplied})") + plain:
             if value.endswith(written):
                 return value[: -len(written)].rstrip()
         return value
@@ -1130,7 +1133,7 @@ class EntityRestructurer:
         """
         _, kept = self._endpoint_number(registry)
         value = resolution.get("value") or ""
-        if not kept or not value or value.endswith(f" {kept}"):
+        if not kept or not value or value.endswith((f" {kept}", f"({kept})")):
             return resolution
         return {**resolution, "value": f"{value} {kept}"}
 
@@ -1342,7 +1345,7 @@ class EntityRestructurer:
             # The endpoint number is put back at the end (see _endpoint_number),
             # so the rules see the word alone - whether an earlier run wrote it
             # as Matter's "(1)", as a plain "1", or not at all.
-            written = self._without_endpoint_number(written, registry)
+            written = self._without_endpoint_number(written, registry, ours=True)
             if not written:
                 # A rule the user wrote still has its say - it can key on the
                 # translation key or the device class, neither of which needs a

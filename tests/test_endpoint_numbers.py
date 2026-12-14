@@ -107,3 +107,18 @@ def test_a_number_a_rule_writes_is_left_as_written(restructurer):
     resolution = restructurer._with_endpoint_number({"value": "Licht (1)"}, restructurer.entities["event.taste_1"])
 
     assert resolution["value"] == "Licht (1)"
+
+
+def test_a_rule_target_ending_in_the_bracketed_number_gets_no_second_one(restructurer):
+    resolution = restructurer._with_endpoint_number({"value": "Licht (1)"}, restructurer.entities["event.taste_1"])
+
+    assert resolution["value"] == "Licht (1)"
+
+
+def test_a_noted_number_goes_once_the_sibling_is_gone(restructurer, state):
+    applied = "Badezimmer Button Fertigmachen Taste 1"
+    restructurer.entities["event.taste_1"]["name"] = applied
+    state.record("reg-1", applied_name=applied, applied_entity_id="event.taste_1", base_entity="Taste 1")
+    del restructurer.entities["event.taste_2"]
+
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste"
