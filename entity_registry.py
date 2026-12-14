@@ -62,7 +62,7 @@ class EntityRegistry:
 
         # ``name`` is the whole name the entity is to show; what is stored can
         # be less, see ha_names.
-        stored_name, device = await self._name_to_store(entity_id, name) if name else (name, None)
+        stored_name, device = await self._name_to_store(entity_id, name) if name is not None else (name, None)
         if new_entity_id:
             message["new_entity_id"] = new_entity_id
         if name is not None:
@@ -138,8 +138,11 @@ class EntityRegistry:
         if not fresh and device_id not in self._devices:
             fresh = True
         if fresh:
-            self._devices_after = device_registry.renames()
+            # Counted before the read, kept only once it succeeded: a rename
+            # during the read is then read again, and a failed read nothing.
+            renames = device_registry.renames()
             self._devices = {d["id"]: d for d in await DeviceRegistry(self.ws).list_devices()}
+            self._devices_after = renames
         return self._devices.get(device_id)
 
     async def _entry_of(self, entity_id: str) -> Dict[str, Any]:

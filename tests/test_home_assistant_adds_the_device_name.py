@@ -212,3 +212,12 @@ async def test_a_name_stored_as_nothing_is_noted_as_the_supplied_one(monkeypatch
     await EntityRegistry(socket).update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1")
 
     assert noted == [""]
+
+
+@pytest.mark.asyncio
+async def test_clearing_a_name_reports_what_home_assistant_shows_then():
+    socket = FakeSocket(entry(name="Effekt", original_name="Effect"), SPOT)
+
+    result = await EntityRegistry(socket).update_entity("select.spot_effekt", name="")
+
+    assert result["shown_name"] == "Wohnzimmer Durchgang Spot 1 Effect"
