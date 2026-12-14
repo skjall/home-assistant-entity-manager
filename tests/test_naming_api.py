@@ -598,11 +598,12 @@ def test_a_rules_wording_can_be_changed_without_touching_where_it_applies(client
 
 def test_a_preview_right_after_a_restart_reads_the_registry_first(client, monkeypatch):
     """Nothing has read the registry yet; the preview must not call every entity unknown."""
-    loaded = web_ui.renamer_state["restructurer"].entities
-    web_ui.renamer_state["restructurer"].entities = {}
+    restructurer = web_ui.renamer_state["restructurer"]
+    loaded = restructurer.entities
+    monkeypatch.setattr(restructurer, "entities", {})
 
     async def load():
-        web_ui.renamer_state["restructurer"].entities = loaded
+        restructurer.entities = loaded
 
     monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
 

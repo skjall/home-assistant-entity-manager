@@ -1138,12 +1138,7 @@ def naming_preview():
     type_value = data.get("type_value")
     # Right after a restart nothing has read the registry yet, and every
     # entity would be answered as unknown until some other request did.
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
+    asyncio.run(ensure_registry_loaded())
     restructurer = renamer_state.get("restructurer")
     entity = restructurer.entities.get(entity_id) if restructurer else None
     if not entity:
