@@ -1344,6 +1344,11 @@ class EntityRestructurer:
             # note that is empty here is one somebody meant.
             noted = remembered is not None
             written = remembered if noted else unwound
+            # A type part never begins with the area or device name. One that
+            # does was noted while names showed the device twice (Home
+            # Assistant 2026.12 puts it in front of what is stored), and taken
+            # as it is, it rendered the device twice again on every run.
+            written = self._take_prefixes_off(written, prefixes)
             # The endpoint number is put back at the end (see _endpoint_number),
             # so the rules see the word alone - whether an earlier run wrote it
             # as Matter's "(1)", as a plain "1", or not at all.

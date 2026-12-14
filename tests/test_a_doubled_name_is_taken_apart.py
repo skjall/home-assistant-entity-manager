@@ -63,3 +63,14 @@ def test_the_proposal_for_a_doubled_name_names_the_device_once(restructurer):
     rendered = restructurer.naming_templates.render("entity_name", context)
 
     assert rendered.count("Steckdose") == 1, rendered
+
+
+def test_a_type_part_noted_with_the_device_in_it_loses_it(restructurer):
+    """Applied while the bug lasted, the note held "Kammer IT Steckdose Licht" and carried it on."""
+    doubled = f"{DEVICE} {DEVICE} Licht"
+    restructurer.naming_state.record(
+        "reg-spot", applied_name=doubled, applied_entity_id="light.spot", base_entity=f"{DEVICE} Licht"
+    )
+    assert restructurer._our_note(restructurer.entities["light.spot"]) is not None
+
+    assert restructurer.build_naming_context("light.spot", {})["entity"] == "Licht"
