@@ -83,7 +83,9 @@
   "vulnerabilityAlerts": {
     "enabled": true
   },
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "prConcurrentLimit": 2,
   "labels": [
     "dependencies",
