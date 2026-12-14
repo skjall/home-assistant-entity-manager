@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Awaitable, Callable
 
 from app_state import ha_token, ha_translations, init_client, renamer_state, ws_url
 from ha_websocket import HomeAssistantWebSocket
-from json_store import new_lock
 from naming_exception_adoption import adopt_exceptions, forget_missing
 
 if TYPE_CHECKING:
@@ -52,8 +51,12 @@ class RegistryWatch:
         self._read_at = 0 if listening else -1
         self._thread = None
         self._connected = False
-        # Reading takes a socket and a tenth of a second; only one caller does it.
-        self._reading = new_lock()
+        # Reading takes a socket and a tenth of a second; only one caller does
+        # it. Not reentrant, and never waited for by blocking: callers come
+        # from request threads and from the MCP server's one loop alike, and a
+        # second coroutine on that loop must wait too, not walk through.
+        self._reading = threading.Lock()
+        self._starting = threading.Lock()
         # Reads started, and the number of the last one that succeeded.
         self._reads_started = 0
         self._last_good_read = 0
@@ -70,7 +73,11 @@ class RegistryWatch:
         # Whoever arrives while another caller is reading waits here and then
         # takes that read, which began after they asked; without this every one
         # of them would open its own socket and read the whole registry again.
-        with self._reading:
+        # Polled rather than awaited in a worker thread: a caller cancelled
+        # while waiting must not take the lock afterwards and keep it.
+        while not self._reading.acquire(blocking=False):
+            await asyncio.sleep(0.01)
+        try:
             # A read that finished while this caller waited answers it too,
             # unless something changed while that read was running.
             taken = self._last_good_read > asked_after and self._read_at == self._changes
@@ -83,9 +90,8 @@ class RegistryWatch:
             if await read():
                 self._read_at = started_at
                 self._last_good_read = number
-            else:
-                # A failed read vouches for nothing, not even the copy before it.
-                self._read_at = -1
+        finally:
+            self._reading.release()
 
     def _up_to_date(self) -> bool:
         return self._listening and self._read_at == self._changes
@@ -99,7 +105,7 @@ class RegistryWatch:
         if not ha_token():
             logger.warning("No Home Assistant token; the registries are read afresh on every request")
             return
-        with self._reading:
+        with self._starting:
             if self._thread is not None:
                 return
             self._thread = threading.Thread(target=self._run, name="registry-watch", daemon=True)

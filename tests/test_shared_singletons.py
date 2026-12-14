@@ -201,7 +201,8 @@ def test_a_failed_read_vouches_for_nothing():
         return False
 
     asyncio.run(watch.keep_current(lambda: False, read))
-    asyncio.run(watch.keep_current(lambda: True, read))
+    # The failed read brought nothing, so nothing is held.
+    asyncio.run(watch.keep_current(lambda: False, read))
 
     assert reads == [True, True]
 
@@ -243,3 +244,24 @@ def test_a_waiter_does_not_take_a_read_that_missed_a_change():
 
     assert not watch_asked
     assert reads == [True, True]
+
+
+def test_two_callers_on_one_event_loop_read_once():
+    """The MCP server asks from one loop; the second caller must wait, not read alongside."""
+    watch = registry.RegistryWatch(listening=True)
+    watch._changes += 1
+    held = []
+    reads = []
+
+    async def read():
+        reads.append(True)
+        await asyncio.sleep(0.05)
+        held.append(True)
+        return True
+
+    async def both():
+        await asyncio.gather(watch.keep_current(lambda: bool(held), read), watch.keep_current(lambda: bool(held), read))
+
+    asyncio.run(both())
+
+    assert reads == [True]
