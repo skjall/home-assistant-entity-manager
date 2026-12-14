@@ -1,6 +1,7 @@
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
+import device_registry
 from ha_names import composes_device_name, name_to_store, shown_name
 from ha_websocket import HomeAssistantWebSocket
 from label_registry import LabelRegistry
@@ -29,6 +30,10 @@ class EntityRegistry:
         self.ws = websocket
         self.entities: Dict[str, Dict] = {}
         self.label_registry = LabelRegistry(websocket)
+        # The devices as last read, and the device renames counted then; see
+        # _device_of.
+        self._devices: Optional[Dict[str, Dict[str, Any]]] = None
+        self._devices_after = -1
 
     async def list_entities(self) -> List[Dict[str, Any]]:
         msg_id = await self.ws._send_message({"type": "config/entity_registry/list"})
@@ -103,12 +108,7 @@ class EntityRegistry:
         return result
 
     async def _name_to_store(self, entity_id: str, name: str) -> Tuple[str, Optional[Dict[str, Any]]]:
-        """What to store for ``name``, and the device it was worked out against.
-
-        The device name is read at the moment of writing, not out of a copy: a
-        run that renames a device first and its entities after must strip the
-        new device name, not the one it started with.
-        """
+        """What to store for ``name``, and the device it was worked out against."""
         entry = await self._entry_of(entity_id)
         if not entry:
             # Without the entry it is unknown whether Home Assistant adds the
@@ -116,13 +116,28 @@ class EntityRegistry:
             raise Exception(f"Could not read {entity_id} from the registry before naming it")
         if not composes_device_name(entry) or not entry.get("device_id"):
             return name, None
-        devices = await DeviceRegistry(self.ws).list_devices()
-        device = next((d for d in devices if d.get("id") == entry["device_id"]), None)
+        device = await self._device_of(entry["device_id"])
         if device is None:
             # Without the device its name is unknown, and storing the whole
             # name would show it twice.
             raise Exception(f"Could not find the device of {entity_id} before naming it")
         return name_to_store(name, entry, device), device
+
+    async def _device_of(self, device_id: str) -> Optional[Dict[str, Any]]:
+        """The device as Home Assistant has it now.
+
+        Read once for a run of renames rather than once per entity, and again
+        after this add-on renamed a device - a run that renames a device first
+        and its entities after must strip the new name - or when the device is
+        not in the copy, because it was added since.
+        """
+        fresh = self._devices is None or self._devices_after != device_registry.renames()
+        if not fresh and device_id not in self._devices:
+            fresh = True
+        if fresh:
+            self._devices_after = device_registry.renames()
+            self._devices = {d["id"]: d for d in await DeviceRegistry(self.ws).list_devices()}
+        return self._devices.get(device_id)
 
     async def _entry_of(self, entity_id: str) -> Dict[str, Any]:
         """One registry entry, for a path that never listed them all."""

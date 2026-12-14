@@ -10,6 +10,15 @@ from ha_websocket import HomeAssistantWebSocket
 
 logger = logging.getLogger(__name__)
 
+# Device names this add-on has changed, counted. A device list read before the
+# count last moved may hold a name that is gone; see EntityRegistry.
+_renames = 0
+
+
+def renames() -> int:
+    """How many devices this add-on has renamed since it started."""
+    return _renames
+
 
 class DeviceRegistry:
     def __init__(self, websocket: HomeAssistantWebSocket):
@@ -38,6 +47,8 @@ class DeviceRegistry:
                 logger.error(f"Failed to rename device: {error_msg}")
                 raise Exception(f"Failed to rename device: {error_msg}")
 
+            global _renames
+            _renames += 1
             logger.info(f"Successfully renamed device {device_id}")
             return {"success": True, "device_id": device_id, "new_name": new_name}
 

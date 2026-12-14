@@ -156,3 +156,32 @@ def test_a_name_cleared_since_is_not_ours_even_where_the_words_match():
     cleared = entry(name=None, original_name="Effekt")
 
     assert not NamingState.still_holds("Wohnzimmer Durchgang Spot 1 Effekt", cleared, shown_name(cleared, SPOT))
+
+
+@pytest.mark.asyncio
+async def test_a_run_of_renames_reads_the_devices_once(monkeypatch):
+    """A hundred entities are not a hundred device lists."""
+    socket = FakeSocket(entry(), SPOT)
+    registry = EntityRegistry(socket)
+
+    await registry.update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1 Effekt")
+    await registry.update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1 Modus")
+
+    assert [m["type"] for m in socket.sent].count("config/device_registry/list") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_device_renamed_in_the_run_is_read_again(monkeypatch):
+    """The entities after a device rename must lose the new device name, not the old one."""
+    import device_registry
+
+    socket = FakeSocket(entry(), SPOT)
+    registry = EntityRegistry(socket)
+    await registry.update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1 Effekt")
+
+    socket.device = {**SPOT, "name_by_user": "Flur Spot"}
+    monkeypatch.setattr(device_registry, "_renames", device_registry.renames() + 1)
+    await registry.update_entity("select.spot_effekt", name="Flur Spot Effekt")
+
+    updates = [m for m in socket.sent if m["type"] == "config/entity_registry/update"]
+    assert updates[-1]["name"] == "Effekt"
