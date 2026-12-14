@@ -59,3 +59,28 @@ def test_a_name_written_with_brackets_loses_them_on_the_next_run(restructurer, s
     assert restructurer._our_note(restructurer.entities["event.taste_1"]) is not None
 
     assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste 1"
+
+
+@pytest.mark.parametrize(
+    "applied, noted",
+    [
+        ("Badezimmer Button Fertigmachen Taste (1)", "Taste"),  # what the code notes: the word that went in
+        ("Badezimmer Button Fertigmachen Taste 1", "Taste"),
+        ("Badezimmer Button Fertigmachen Taste 1", "Taste 1"),
+        ("Badezimmer Button Fertigmachen Taste 1", None),  # an old note, unwound from the name
+        ("Badezimmer Button Fertigmachen Taste (1)", None),
+    ],
+)
+def test_every_note_keeps_the_number_plain(restructurer, state, applied, noted):
+    restructurer.entities["event.taste_1"]["name"] = applied
+    state.record("reg-1", applied_name=applied, applied_entity_id="event.taste_1", base_entity=noted)
+
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste 1"
+
+
+def test_a_lone_endpoint_keeps_a_number_that_is_part_of_its_name(restructurer):
+    """Only Matter's bracketed number goes where nothing needs telling apart."""
+    del restructurer.entities["event.taste_2"]
+    restructurer.entities["event.taste_1"]["original_name"] = "Kanal 3 (1)"
+
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Kanal 3"

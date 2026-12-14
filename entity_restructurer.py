@@ -1081,45 +1081,55 @@ class EntityRestructurer:
             return resolution
         return resolution
 
-    def _split_endpoint_number(self, name: str, registry: Dict[str, Any]) -> Tuple[str, str]:
-        """Separate a Matter endpoint number from the name it is attached to.
+    def _endpoint_number(self, registry: Dict[str, Any]) -> Tuple[str, str]:
+        """Matter's endpoint number of this entity, and the one its name keeps.
 
         Matter writes "Identifizieren (1)" even on a device with a single
-        endpoint. The number is worth keeping only where a sibling carries the
-        same name, and then it belongs at the end of whatever the name becomes -
-        as a plain number, "Taste 1", the way a rule carries a number on. It is
-        the endpoint's own number, not a count: buttons on endpoints 2 and 5
-        stay "Taste 2" and "Taste 5" when a third one appears.
+        endpoint. The number is worth keeping only where a sibling is supplied
+        the same name, and then it ends whatever the name becomes as a plain
+        number, "Taste 1", the way a rule carries a number on. It is the
+        endpoint's own number, not a count: buttons on endpoints 2 and 5 stay
+        "Taste 2" and "Taste 5" when a third one appears. Decided from the
+        supplied names alone, on every path, so a note or a name written by an
+        earlier run cannot decide it differently.
         """
-        match = _ENDPOINT_NUMBER.match(name)
+        match = _ENDPOINT_NUMBER.match(registry.get("original_name") or "")
         if not match:
-            return name, ""
-        base = match.group(1)
+            return "", ""
         device_id = registry.get("device_id")
-        if not device_id:
-            return base, ""
         siblings = 0
-        for other in self.entities.values():
-            if other.get("device_id") != device_id:
-                continue
-            other_match = _ENDPOINT_NUMBER.match(other.get("original_name") or "")
-            if other_match and other_match.group(1) == base:
-                siblings += 1
-        return base, match.group(2) if siblings > 1 else ""
+        if device_id:
+            for other in self.entities.values():
+                if other.get("device_id") != device_id:
+                    continue
+                other_match = _ENDPOINT_NUMBER.match(other.get("original_name") or "")
+                if other_match and other_match.group(1) == match.group(1):
+                    siblings += 1
+        return match.group(2), match.group(2) if siblings > 1 else ""
 
-    def _endpoint_number_of_a_written_type(self, written: str, registry: Dict[str, Any]) -> Tuple[str, str]:
-        """Split Matter's endpoint number off a type part this add-on wrote earlier.
+    def _without_endpoint_number(self, value: str, registry: Dict[str, Any]) -> str:
+        """``value`` without the endpoint number at its end, however a run wrote it.
 
-        Only where the supplied name ends in the same number: a "(2)" the user
-        or a rule put into a name is theirs. Whether the number is kept at all
-        is decided as for the supplied name (see _split_endpoint_number).
+        Matter's "(1)" always goes; a plain "1" only where the number is kept,
+        since it comes back then - elsewhere a trailing number is the name's own.
         """
-        noted = _ENDPOINT_NUMBER.match(written or "")
-        supplied = _ENDPOINT_NUMBER.match(registry.get("original_name") or "")
-        if not noted or not supplied or noted.group(2) != supplied.group(2):
-            return written, ""
-        _, number = self._split_endpoint_number(registry["original_name"], registry)
-        return noted.group(1), number
+        supplied, kept = self._endpoint_number(registry)
+        if not supplied or not value:
+            return value
+        for written in (f" ({supplied})", f"({supplied})") + ((f" {supplied}",) if kept else ()):
+            if value.endswith(written):
+                return value[: -len(written)].rstrip()
+        return value
+
+    def _with_endpoint_number(self, resolution: Dict[str, Any], registry: Dict[str, Any]) -> Dict[str, Any]:
+        """The resolved type part ending in the endpoint number, where siblings need it."""
+        _, kept = self._endpoint_number(registry)
+        value = self._without_endpoint_number(resolution.get("value") or "", registry)
+        if kept and value:
+            value = f"{value} {kept}"
+        if value == resolution.get("value"):
+            return resolution
+        return {**resolution, "value": value}
 
     @staticmethod
     def _without_device_prefix(name: str, prefixes: Tuple[str, ...]) -> str:
@@ -1326,10 +1336,10 @@ class EntityRestructurer:
             # note that is empty here is one somebody meant.
             noted = remembered is not None
             written = remembered if noted else unwound
-            # A type part written before endpoint numbers went plain still
-            # holds Matter's "Taste (1)". Taken apart like the supplied name,
-            # the number comes back plain and the rules see the word alone.
-            written, keep_number = self._endpoint_number_of_a_written_type(written, registry)
+            # The endpoint number is put back at the end (see _endpoint_number),
+            # so the rules see the word alone - whether an earlier run wrote it
+            # as Matter's "(1)", as a plain "1", or not at all.
+            written = self._without_endpoint_number(written, registry)
             if not written:
                 # A rule the user wrote still has its say - it can key on the
                 # translation key or the device class, neither of which needs a
@@ -1339,7 +1349,7 @@ class EntityRestructurer:
                 return self._resolve_supplied_name(
                     "", entity_id, registry, won_by="original" if noted else "legacy_parse"
                 )
-            supplied = self._supplied_type(registry, state, prefixes)
+            supplied = self._without_endpoint_number(self._supplied_type(registry, state, prefixes), registry)
             # Which of the two is the type part and which is already the
             # answer? Put the supplied name through the rules: if that is
             # what the note says, the supplied one was the input and stays
@@ -1348,7 +1358,7 @@ class EntityRestructurer:
             # one that went in. If it says something else, the supplied name
             # has gone stale - it froze a device name that has since changed
             # - and the note is all that is left of the truth.
-            if supplied and not keep_number:
+            if supplied:
                 through_rules = self._resolve_supplied_name(supplied, entity_id, registry)
                 if canon(through_rules["value"]) == canon(written):
                     # Write the correction back, or it would have to be
@@ -1357,14 +1367,11 @@ class EntityRestructurer:
                     # all, because the two words stop agreeing.
                     if self.naming_state is not None and not self.reading_only and canon(supplied) != canon(written):
                         self.naming_state.resupply(registry.get("id") or "", supplied)
-                    return through_rules
+                    return self._with_endpoint_number(through_rules, registry)
             resolution = self._resolve_supplied_name(
                 written, entity_id, registry, won_by="original" if noted else "legacy_parse"
             )
-            if keep_number:
-                resolution = dict(resolution)
-                resolution["value"] = f"{resolution['value']} {keep_number}".strip()
-            return resolution
+            return self._with_endpoint_number(resolution, registry)
 
         native = (registry.get("original_name"), state.get("original_name"))
         name = next((candidate for candidate in native if candidate), None)
@@ -1393,20 +1400,15 @@ class EntityRestructurer:
                     name = standing
         # The number goes before anything decides the name, so a rule and a name
         # from Home Assistant both cover every endpoint; it comes back after.
-        keep_number = ""
         if name:
-            name, keep_number = self._split_endpoint_number(name, registry)
+            name = self._without_endpoint_number(name, registry)
         # A host name or a hardware address identifies the machine, not what the
         # entity is; the sources below know better than "WAP-001-230.h01.lh.lan".
         unnamed = name is not None and self.is_identifier(name)
         if unnamed:
             name = None
         if name is not None:
-            resolution = self._resolve_supplied_name(name, entity_id, registry)
-            if keep_number:
-                resolution = dict(resolution)
-                resolution["value"] = f"{resolution['value']} {keep_number}".strip()
-            return resolution
+            return self._with_endpoint_number(self._resolve_supplied_name(name, entity_id, registry), registry)
 
         # ``name`` fields may hold a name this add-on wrote on a previous run.
         # Unwind the entity template before reusing them, otherwise each run
