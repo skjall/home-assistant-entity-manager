@@ -12,7 +12,20 @@ import json
 import pytest
 
 from entity_registry import EntityRegistry
-from naming_state import ENTITY_MANAGER, HA_UI, INTEGRATION, SCHEMA_VERSION, UNKNOWN, NamingState
+from ha_names import shown_name
+from naming_state import (
+    ENTITY_MANAGER,
+    HA_UI,
+    INTEGRATION,
+    SCHEMA_VERSION,
+    UNKNOWN,
+    NamingState,
+)
+
+
+def ownership_of(state, entry, **kwargs):
+    """Ownership as the list asks for it; these entries carry no device."""
+    return state.ownership(entry, shown_name(entry, None), **kwargs)
 
 
 @pytest.fixture
@@ -23,21 +36,23 @@ def state(tmp_path):
 def test_an_entity_we_never_named_belongs_to_its_integration(state):
     entry = {"id": "abc", "entity_id": "sensor.x", "name": None}
 
-    assert state.ownership(entry)["name_owner"] == INTEGRATION
-    assert state.ownership(entry)["drift"] is False
+    assert ownership_of(state, entry)["name_owner"] == INTEGRATION
+    assert ownership_of(state, entry)["drift"] is False
 
 
 def test_a_name_from_before_this_file_is_owned_by_nobody_we_know(state):
     """A name override with no entry of ours could be from anywhere."""
     entry = {"id": "abc", "entity_id": "sensor.x", "name": "Küche Temperatur"}
 
-    assert state.ownership(entry)["name_owner"] == UNKNOWN
+    assert ownership_of(state, entry)["name_owner"] == UNKNOWN
 
 
 def test_a_name_we_wrote_stays_ours(state):
     state.record("abc", applied_name="Küche Temperatur", applied_entity_id="sensor.kuche_temperatur")
 
-    owned = state.ownership({"id": "abc", "name": "Küche Temperatur"})
+    owned = state.ownership(
+        {"id": "abc", "name": "Küche Temperatur"}, shown_name({"id": "abc", "name": "Küche Temperatur"}, None)
+    )
 
     assert owned["name_owner"] == ENTITY_MANAGER
     assert owned["drift"] is False
@@ -46,7 +61,9 @@ def test_a_name_we_wrote_stays_ours(state):
 def test_a_name_changed_elsewhere_is_reported_as_drift(state):
     state.record("abc", applied_name="Küche Temperatur", applied_entity_id="sensor.kuche_temperatur")
 
-    owned = state.ownership({"id": "abc", "name": "Kühlschrank"})
+    owned = state.ownership(
+        {"id": "abc", "name": "Kühlschrank"}, shown_name({"id": "abc", "name": "Kühlschrank"}, None)
+    )
 
     assert owned["drift"] is True
     assert owned["name_owner"] == HA_UI
@@ -58,7 +75,11 @@ def test_changed_templates_are_not_drift(state):
     owns the name, so it must not look like somebody renamed the entity."""
     state.record("abc", applied_name="Küche Temperatur", applied_entity_id="sensor.x", template_hash="old")
 
-    owned = state.ownership({"id": "abc", "name": "Küche Temperatur"}, template_hash="new")
+    owned = state.ownership(
+        {"id": "abc", "name": "Küche Temperatur"},
+        shown_name({"id": "abc", "name": "Küche Temperatur"}, None),
+        template_hash="new",
+    )
 
     assert owned["template_changed"] is True
     assert owned["drift"] is False
@@ -75,9 +96,10 @@ def test_the_type_part_comes_back_without_parsing_the_name(state):
         rule_id="r_01",
     )
 
-    assert state.ownership({"id": "abc", "name": "Wohnzimmer Deko Verbindungsqualität"})["base_entity"] == (
-        "Verbindungsqualität"
-    )
+    assert state.ownership(
+        {"id": "abc", "name": "Wohnzimmer Deko Verbindungsqualität"},
+        shown_name({"id": "abc", "name": "Wohnzimmer Deko Verbindungsqualität"}, None),
+    )["base_entity"] == ("Verbindungsqualität")
 
 
 def test_what_was_written_survives_a_restart(state, tmp_path):
@@ -100,7 +122,12 @@ def test_forgetting_hands_the_name_back(state):
     state.record("abc", applied_name="Küche Temperatur", applied_entity_id="sensor.x")
 
     assert state.forget("abc") is True
-    assert state.ownership({"id": "abc", "name": "Küche Temperatur"})["name_owner"] == UNKNOWN
+    assert (
+        state.ownership(
+            {"id": "abc", "name": "Küche Temperatur"}, shown_name({"id": "abc", "name": "Küche Temperatur"}, None)
+        )["name_owner"]
+        == UNKNOWN
+    )
 
 
 class MockWebSocket:

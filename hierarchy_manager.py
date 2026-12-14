@@ -17,6 +17,8 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from slugify import slugify
 
+from ha_names import device_name, shown_name
+
 logger = logging.getLogger(__name__)
 
 
@@ -273,7 +275,7 @@ class HierarchyManager:
             area_id = device_data.get("area_id")
 
             # Get raw device name from HA
-            raw_device_name = device_data.get("name_by_user") or device_data.get("name", "")
+            raw_device_name = device_name(device_data)
 
             # Strip area prefix to get base name
             # e.g., "Büro Homepod" with area "Büro" -> "Homepod"
@@ -318,7 +320,8 @@ class HierarchyManager:
 
             # Determine base_name by stripping hierarchy prefix from friendly name
             # e.g., "Büro Raumluftsensor Kohlendioxid" → "Kohlendioxid"
-            base_name = self._extract_base_name(entity_id, entity_data, device, area)
+            current_name = shown_name(entity_data, devices.get(device_id) if device_id else None)
+            base_name = self._extract_base_name(entity_id, entity_data, device, area, current_name)
 
             self.entities[registry_id] = EntityNode(
                 id=entity_id,
@@ -327,7 +330,7 @@ class HierarchyManager:
                 device_id=device_id,
                 area_id=area_id if not device_id else None,
                 device_class=entity_data.get("device_class") or entity_data.get("original_device_class"),
-                original_name=entity_data.get("name") or entity_data.get("original_name"),
+                original_name=current_name or None,
                 base_name=base_name,
                 override_name=override,
                 disabled_by=entity_data.get("disabled_by"),
@@ -351,6 +354,7 @@ class HierarchyManager:
         entity_data: Dict[str, Any],
         device: Optional["DeviceNode"] = None,
         area: Optional["AreaNode"] = None,
+        current_name: str = "",
     ) -> str:
         """
         Extract a meaningful base name for the entity by stripping hierarchy prefixes.
@@ -370,8 +374,8 @@ class HierarchyManager:
         Returns:
             Base name for the entity
         """
-        # Get original friendly name from HA
-        original_name = entity_data.get("name") or entity_data.get("original_name") or ""
+        # The name Home Assistant shows, device name included
+        original_name = current_name
 
         # Try to strip device+area prefix from original name
         if original_name:

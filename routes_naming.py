@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional, Tuple
 from flask import Blueprint, jsonify, request
 
 from app_state import ha_translations, renamer_state
+from ha_names import device_name
 from naming_canon import canon
 import naming_overrides
 from naming_rules import (
@@ -28,7 +29,12 @@ from naming_rules import (
 )
 from naming_templates import NamingTemplateError
 from registry import ensure_registry_loaded
-from sanitize import sanitize_name, sanitize_registry_id, sanitize_string, validate_json_input
+from sanitize import (
+    sanitize_name,
+    sanitize_registry_id,
+    sanitize_string,
+    validate_json_input,
+)
 
 if TYPE_CHECKING:  # the type is only read, so the import stays out of the runtime
     from entity_restructurer import EntityRestructurer
@@ -129,7 +135,7 @@ def _sample_rows(restructurer: Any) -> list:
         rows.append(
             {
                 "entity_id": entity_id,
-                "name": entity_data.get("name") or entity_data.get("original_name") or entity_id,
+                "name": restructurer.current_name(entity_data) or entity_id,
                 "area": restructurer.areas.get(area_id, {}).get("name", ""),
             }
         )
@@ -805,7 +811,7 @@ def rule_entities(rule_id: str):
             {
                 "entity_id": entity_id,
                 "domain": entity_id.split(".")[0],
-                "name": entity_data.get("name") or entity_data.get("original_name") or "",
+                "name": restructurer.current_name(entity_data),
                 # What the rule caught this entity on, not what it might have:
                 # a device-class rule named after a translation key sends the
                 # reader looking for a rule that does not exist.
@@ -817,7 +823,7 @@ def rule_entities(rule_id: str):
                 "proposed_id": proposed_id,
                 # Where to go and look at it.
                 "device_id": entity_data.get("device_id") or "",
-                "device_name": device.get("name_by_user") or device.get("name") or "",
+                "device_name": device_name(device),
                 "area_id": device.get("area_id") or entity_data.get("area_id") or "",
                 # Named one by one rather than caught by what it supplies.
                 "by_name": bool(entity_data.get("id")) and entity_data["id"] in rules._entities_of(rule),
@@ -1278,11 +1284,13 @@ def naming_exception_adopt():
     if not entity_id:
         return jsonify({"error": "unknown entity"}), 404
 
-    current = entity.get("name") or ""
-    if not current:
+    if not entity.get("name"):
         return jsonify({"error": "this entity carries no name of its own"}), 400
 
     restructurer = renamer_state["restructurer"]
+    # The whole name, as Home Assistant shows it: the template takes that
+    # apart, and that is what every other name noted here is.
+    current = restructurer.current_name(entity)
     context = restructurer.build_naming_context(entity_id, entity, ignore_exception=True)
     # An empty answer is an answer: the template matched and the name has no
     # type part of its own. Falling back to the whole name here stored the

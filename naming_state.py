@@ -166,13 +166,30 @@ class NamingState:
         """How many entities carry a name from this add-on."""
         return len(self.data.get("entities", {}))
 
-    def ownership(self, entry: Dict[str, Any], template_hash: str = "") -> Dict[str, Any]:
+    @staticmethod
+    def still_holds(applied_name: str, entry: Dict[str, Any], shown: str) -> bool:
+        """Whether the registry still carries the name noted as applied.
+
+        The one place this is decided. ``shown`` is the name Home Assistant
+        shows for the entry (see ha_names), which is what was noted: where it
+        puts the device name in front itself, the stored part is less. A name
+        cleared since is not ours even where the supplied name composes to the
+        same words, and a note of a cleared name holds while nothing is set.
+        """
+        if not applied_name:
+            return not (entry or {}).get("name")
+        return bool((entry or {}).get("name")) and shown == applied_name
+
+    def ownership(self, entry: Dict[str, Any], shown: str, template_hash: str = "") -> Dict[str, Any]:
         """Who the current name of a registry entry belongs to.
 
-        ``entry`` is a registry entry as Home Assistant sends it. ``drift``
-        means the name was changed outside this add-on; a template that has
-        changed since is reported separately, because a different proposal is
-        then expected and says nothing about who owns the name.
+        ``entry`` is a registry entry as Home Assistant sends it, ``shown`` the
+        name Home Assistant shows for it (see ha_names). The two differ where
+        Home Assistant puts the device name in front itself, and the name noted
+        here is the whole one. ``drift`` means the name was changed outside
+        this add-on; a template that has changed since is reported separately,
+        because a different proposal is then expected and says nothing about
+        who owns the name.
         """
         registry_id = (entry or {}).get("id") or ""
         current = (entry or {}).get("name") or ""
@@ -190,7 +207,7 @@ class NamingState:
             }
 
         noted = stored.get("base_entity")
-        drifted = current != stored["applied_name"]
+        drifted = not self.still_holds(stored["applied_name"], entry, shown)
         stale = bool(template_hash) and bool(stored["template_hash"]) and template_hash != stored["template_hash"]
         return {
             "name_owner": HA_UI if drifted else ENTITY_MANAGER,

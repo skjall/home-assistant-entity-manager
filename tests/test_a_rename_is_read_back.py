@@ -32,7 +32,10 @@ class FakeSocket:
     async def _receive_message(self):
         message = self._pending
         if message["type"] == "config/entity_registry/get":
-            if self.get_fails:
+            # The read before the write tells how to store the name; the one
+            # these tests are about comes after it.
+            written = any(sent["type"] == "config/entity_registry/update" for sent in self.sent)
+            if self.get_fails and written:
                 return {"id": self._next_id, "success": False, "error": {"message": "not found"}}
             return {"id": self._next_id, "success": True, "result": self.stored}
         return {"id": self._next_id, "success": True, "result": {"entity_entry": self.stored}}
@@ -60,6 +63,7 @@ async def test_the_entry_is_read_back_after_the_write(registry):
     await registry(socket).update_entity("sensor.old", new_entity_id="sensor.new", name="Küche Herd")
 
     assert [message["type"] for message in socket.sent] == [
+        "config/entity_registry/get",
         "config/entity_registry/update",
         "config/entity_registry/get",
     ]

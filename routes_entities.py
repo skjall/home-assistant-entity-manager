@@ -19,6 +19,7 @@ from dependency_updater import DependencyUpdater
 from device_registry import DeviceRegistry
 from entity_registry import EntityRegistry
 from entity_restructurer import EntityRestructurer
+from ha_names import device_name
 from ha_websocket import HomeAssistantWebSocket
 from jobs import STATE_COMPLETED, STATE_FAILED, iso_now, new_job
 from naming_exception_adoption import supplied_key
@@ -833,7 +834,8 @@ async def rename_device_handler(job, ctx):
             logger.info(f"  {old_entity_id} -> {new_entity_id} ('{new_friendly_name}')")
 
             # Skip if nothing would change
-            current_name = renamer_state["restructurer"].entities[old_entity_id].get("name") or ""
+            restructurer = renamer_state["restructurer"]
+            current_name = restructurer.current_name(restructurer.entities[old_entity_id])
             if new_entity_id == old_entity_id and new_friendly_name == current_name:
                 logger.info("  Skipping - no changes needed")
                 entities_skipped += 1
@@ -959,7 +961,7 @@ async def _sync_z2m_name_request_async():
         device = renamer_state["restructurer"].devices.get(device_id)
         if not device:
             return jsonify({"error": "Unknown device"}), 404
-        ha_name = device.get("name_by_user") or device.get("name", "")
+        ha_name = device_name(device)
         device_registry = DeviceRegistry(ws)
         result = await sync_z2m_name(device_registry, device_id, ha_name)
         if not result.get("supported"):

@@ -105,10 +105,9 @@ async def rename_entity(
     stored = renamed.get("entity_entry") if isinstance(renamed, dict) else None
     stored = stored if isinstance(stored, dict) else {}
     written_id = stored.get("entity_id") or new_entity_id or old_entity_id
-    written_name = stored.get("name") if stored else friendly_name
-    if stored and written_name is None:
-        # No override left, so the integration's own name applies again.
-        written_name = stored.get("original_name") or ""
+    # The name Home Assistant shows now, which is more than the part it stores
+    # where it puts the device name in front itself.
+    written_name = renamed.get("shown_name", friendly_name) if stored else friendly_name
 
     logger.info("Renamed entity: %s -> %s (%s)", old_entity_id, written_id, written_name)
     result: Dict[str, Any] = {
@@ -193,7 +192,7 @@ async def proposed_naming(entity_id: str, entity_name: Optional[str] = None) -> 
     noted = _noted_type_part(resolution)
     return {
         "entity_id": entity_id,
-        "current_name": entry.get("name") or entry.get("original_name") or "",
+        "current_name": restructurer.current_name(entry),
         "proposed_entity_id": new_entity_id,
         "proposed_name": new_name,
         "name_comes_from": resolution.get("won_by"),

@@ -41,7 +41,10 @@ def test_empty_name_clears_registry_override() -> None:
 
     asyncio.run(EntityRegistry(websocket).update_entity("light.old", new_entity_id="light.new", name=""))
 
-    assert websocket.messages[0] == {
+    # First it reads the entry, to know whether Home Assistant adds the
+    # device name to what is stored (see ha_names).
+    assert websocket.messages[0] == {"type": "config/entity_registry/get", "entity_id": "light.old"}
+    assert websocket.messages[1] == {
         "type": "config/entity_registry/update",
         "entity_id": "light.old",
         "new_entity_id": "light.new",
@@ -49,4 +52,4 @@ def test_empty_name_clears_registry_override() -> None:
     }
     # And then it asks what was stored, because an acknowledged write is not
     # yet a write that landed as asked.
-    assert websocket.messages[1] == {"type": "config/entity_registry/get", "entity_id": "light.new"}
+    assert websocket.messages[2] == {"type": "config/entity_registry/get", "entity_id": "light.new"}

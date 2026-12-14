@@ -110,3 +110,20 @@ def test_a_supplied_name_that_has_gone_stale_leaves_the_note_standing(restructur
     _, name = restructurer.generate_new_entity_id("number.led", restructurer.entities["number.led"])
 
     assert name == "Küche Dunstabzugshaube Kosten"
+
+
+def test_the_note_still_fits_where_home_assistant_stores_only_what_follows_the_device(restructurer, state, rules):
+    """Home Assistant 2026.12 keeps "LED-Helligkeit" and shows the device in front.
+
+    The note holds the whole name this add-on wrote. Compared with the stored
+    part it never matched again, and every noted type part was lost.
+    """
+    restructurer.devices = {"d": {"id": "d", "name": "Küche Dunstabzugshaube", "area_id": "k"}}
+    restructurer.entities["number.led"] = {
+        **restructurer.entities["number.led"],
+        "name": "LED-Helligkeit",
+        "next_name_part": None,
+    }
+    state.record("reg-led", applied_name=APPLIED, applied_entity_id="number.led", base_entity="Brightness")
+
+    assert restructurer._our_note(restructurer.entities["number.led"]) is not None
