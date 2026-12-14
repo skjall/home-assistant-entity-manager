@@ -592,6 +592,28 @@ class EntityRestructurer:
                 return self._take_prefixes_off(extracted, prefixes)
         return self._take_prefixes_off(name, prefixes)
 
+    def _without_the_device_in_front(self, noted: str, registry: Dict[str, Any]) -> str:
+        """A noted type part without the device name Home Assistant put in front of it.
+
+        Names applied while they showed the device twice (Home Assistant
+        2026.12 puts it in front of what is stored) were noted with it -
+        "Kammer IT Steckdose Schalter" - and the note outranks every other
+        source, so each run rendered the device twice again. Only the device's
+        names: the area or a model at the front of a type part is wording
+        somebody may have chosen. The cleaned part is written back and logged,
+        so the note is corrected once rather than on every read.
+        """
+        device = self.devices.get(registry.get("device_id") or "", {})
+        names = tuple(name for name in (ha_names.device_name(device), device.get("name")) if name)
+        cleaned = self._take_prefixes_off(noted, names)
+        if cleaned != noted:
+            logger.info(
+                "Noted type part %r of %s carried the device name; now %r", noted, registry.get("entity_id"), cleaned
+            )
+            if self.naming_state is not None and not self.reading_only:
+                self.naming_state.resupply(registry.get("id") or "", cleaned)
+        return cleaned
+
     @staticmethod
     def _take_prefixes_off(name: str, prefixes: Tuple[str, ...], once: bool = False, separator: str = " ") -> str:
         """``name`` without the area and device names in front of it, however often they stand there.
@@ -1344,11 +1366,6 @@ class EntityRestructurer:
             # note that is empty here is one somebody meant.
             noted = remembered is not None
             written = remembered if noted else unwound
-            # A type part never begins with the area or device name. One that
-            # does was noted while names showed the device twice (Home
-            # Assistant 2026.12 puts it in front of what is stored), and taken
-            # as it is, it rendered the device twice again on every run.
-            written = self._take_prefixes_off(written, prefixes)
             # The endpoint number is put back at the end (see _endpoint_number),
             # so the rules see the word alone - whether an earlier run wrote it
             # as Matter's "(1)", as a plain "1", or not at all.
@@ -1371,8 +1388,12 @@ class EntityRestructurer:
             # one that went in. If it says something else, the supplied name
             # has gone stale - it froze a device name that has since changed
             # - and the note is all that is left of the truth.
-            if supplied:
-                through_rules = self._resolve_supplied_name(supplied, entity_id, registry)
+            through_rules = self._resolve_supplied_name(supplied, entity_id, registry) if supplied else None
+            if noted and not (through_rules and canon(through_rules["value"]) == canon(written)):
+                written = self._without_the_device_in_front(written, registry)
+                if not written:
+                    return self._resolve_supplied_name("", entity_id, registry, won_by="original")
+            if through_rules:
                 if canon(through_rules["value"]) == canon(written):
                     # Write the correction back, or it would have to be
                     # worked out again on every read - and the moment the

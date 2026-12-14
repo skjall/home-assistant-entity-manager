@@ -74,3 +74,28 @@ def test_a_type_part_noted_with_the_device_in_it_loses_it(restructurer):
     assert restructurer._our_note(restructurer.entities["light.spot"]) is not None
 
     assert restructurer.build_naming_context("light.spot", {})["entity"] == "Licht"
+
+
+def test_the_cleaned_type_part_is_written_back(restructurer):
+    restructurer.reading_only = False
+    doubled = f"{DEVICE} {DEVICE} Licht"
+    restructurer.naming_state.record(
+        "reg-spot", applied_name=doubled, applied_entity_id="light.spot", base_entity=f"{DEVICE} Licht"
+    )
+
+    restructurer.build_naming_context("light.spot", {})
+
+    assert restructurer.naming_state.get("reg-spot")["base_entity"] == "Licht"
+
+
+def test_an_area_at_the_front_of_a_noted_type_part_stays(restructurer):
+    """Only the device is doubled by Home Assistant; an area word may be somebody's choice."""
+    restructurer.entities["light.spot"]["name"] = "Kammer Licht"
+    restructurer.devices["d"]["name_by_user"] = "Steckdose"
+    applied = "Steckdose Kammer Licht"
+    restructurer.naming_state.record(
+        "reg-spot", applied_name=applied, applied_entity_id="light.spot", base_entity="Kammer Licht"
+    )
+    assert restructurer._our_note(restructurer.entities["light.spot"]) is not None
+
+    assert restructurer.build_naming_context("light.spot", {})["entity"] == "Kammer Licht"
