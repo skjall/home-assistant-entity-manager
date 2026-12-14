@@ -1603,7 +1603,11 @@ async def _get_dependencies_async(entity_id):
     # Files and integration stores, where the user has the reading on. They
     # are read from the mount, not asked of Home Assistant, so they answer
     # even when it does not - and nothing carries a rename into them.
-    dependencies.update(config_files.where_named(entity_id))
+    try:
+        dependencies.update(config_files.where_named(entity_id))
+    except Exception as error:  # noqa: BLE001 - what Home Assistant answered still stands
+        logger.warning("Could not read the files and stores naming %s: %s", entity_id, error)
+        dependencies["files_error"] = str(error)
 
     return jsonify(dependencies)
 

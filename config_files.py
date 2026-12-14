@@ -288,8 +288,10 @@ class ConfigFiles:
 
     def stores(self) -> List[str]:
         """The integration stores that may name an entity, relative to the root."""
+        if not self.available():
+            return []
         folder = os.path.join(self.root, STORES)
-        if not self.available() or not os.path.isdir(folder):
+        if not os.path.isdir(folder):
             return []
         try:
             names = sorted(os.listdir(folder))

@@ -106,3 +106,7 @@ def test_the_writer_refuses_a_store(tmp_path):
 
     assert (outcome.changed, outcome.reason) == (False, "a_store")
     assert "binary_sensor.door_hall_tur" not in (tmp_path / ".storage" / "thermal_zones").read_text()
+
+
+def test_without_a_mount_there_are_no_stores():
+    assert ConfigFiles(root="").stores() == []
