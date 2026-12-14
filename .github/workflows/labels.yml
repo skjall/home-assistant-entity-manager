@@ -8,14 +8,16 @@ on:
   workflow_dispatch:
 
 permissions:
+  # v7 reads the label file through the API at the event's commit.
+  contents: read
   issues: write
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
       - uses: crazy-max/ghaction-github-labeler@v7
         with:
-          yaml-file: .github/labels.yml
+          # v7 renamed yaml-file to files and ignores the old name.
+          files: .github/labels.yml
           skip-delete: true
