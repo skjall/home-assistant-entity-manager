@@ -426,7 +426,7 @@ class EntityRestructurer:
         if not integration and self.type_mappings:
             integration = self.type_mappings.detect_integration(entity_id) or ""
 
-        raw_device_name = ha_names.device_name(device) or device.get("model") or ""
+        raw_device_name = self._device_label(device)
         partial_context = {
             "floor": floor.get("name", ""),
             "floor_id": floor_id,
@@ -523,6 +523,15 @@ class EntityRestructurer:
                 name = name[len(prefix) :].strip()
         return name
 
+    def current_name(self, registry: Dict[str, Any]) -> str:
+        """The name Home Assistant shows for this registry entry, device name included."""
+        return shown_name(registry, self.devices.get(registry.get("device_id") or ""))
+
+    @staticmethod
+    def _device_label(device: Dict[str, Any]) -> str:
+        """The device's name, or its model where it has none."""
+        return ha_names.device_name(device) or device.get("model") or ""
+
     def _written_name(self, registry: Dict[str, Any]) -> str:
         """The whole name of an entity that carries one of its own, else "".
 
@@ -530,9 +539,7 @@ class EntityRestructurer:
         stores only what follows it; the names this add-on writes and notes,
         and that its templates take apart, are whole ones.
         """
-        if not registry.get("name"):
-            return ""
-        return shown_name(registry, self.devices.get(registry.get("device_id") or ""))
+        return self.current_name(registry) if registry.get("name") else ""
 
     def _our_note(self, registry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """The note about this name, if the registry still holds the name it records.
@@ -544,7 +551,9 @@ class EntityRestructurer:
         if self.naming_state is None:
             return None
         stored = self.naming_state.get(registry.get("id") or "")
-        if not stored or stored["applied_name"] != self._written_name(registry):
+        if not stored or not self.naming_state.still_holds(
+            stored["applied_name"], registry, self.current_name(registry)
+        ):
             return None
         return stored
 
@@ -608,7 +617,7 @@ class EntityRestructurer:
         if context is None:
             context = self.build_naming_context(entity_id, {})
         device = self.devices.get(registry.get("device_id") or "", {})
-        raw_device_name = ha_names.device_name(device) or device.get("model") or ""
+        raw_device_name = self._device_label(device)
         # The area the name carries is the one it was written under, which is
         # not the one being asked about while a move is staged: taken from the
         # context alone, the old area stayed in the name and the row read
@@ -1434,7 +1443,7 @@ class EntityRestructurer:
             area = self.areas.get(area_id, {}) if area_id else {}
             floor_id = area.get("floor_id") or ""
             floor = self.floors.get(floor_id, {}) if floor_id else {}
-            raw_name = ha_names.device_name(device) or device.get("model") or ""
+            raw_name = self._device_label(device)
             context = {
                 "floor": floor.get("name", ""),
                 "floor_id": floor_id,

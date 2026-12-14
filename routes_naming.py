@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional, Tuple
 from flask import Blueprint, jsonify, request
 
 from app_state import ha_translations, renamer_state
-from ha_names import device_name, shown_name
+from ha_names import device_name
 from naming_canon import canon
 import naming_overrides
 from naming_rules import (
@@ -135,7 +135,7 @@ def _sample_rows(restructurer: Any) -> list:
         rows.append(
             {
                 "entity_id": entity_id,
-                "name": shown_name(entity_data, device) or entity_id,
+                "name": restructurer.current_name(entity_data) or entity_id,
                 "area": restructurer.areas.get(area_id, {}).get("name", ""),
             }
         )
@@ -811,7 +811,7 @@ def rule_entities(rule_id: str):
             {
                 "entity_id": entity_id,
                 "domain": entity_id.split(".")[0],
-                "name": shown_name(entity_data, device),
+                "name": restructurer.current_name(entity_data),
                 # What the rule caught this entity on, not what it might have:
                 # a device-class rule named after a translation key sends the
                 # reader looking for a rule that does not exist.
@@ -1290,7 +1290,7 @@ def naming_exception_adopt():
     restructurer = renamer_state["restructurer"]
     # The whole name, as Home Assistant shows it: the template takes that
     # apart, and that is what every other name noted here is.
-    current = shown_name(entity, restructurer.devices.get(entity.get("device_id") or ""))
+    current = restructurer.current_name(entity)
     context = restructurer.build_naming_context(entity_id, entity, ignore_exception=True)
     # An empty answer is an answer: the template matched and the name has no
     # type part of its own. Falling back to the whole name here stored the

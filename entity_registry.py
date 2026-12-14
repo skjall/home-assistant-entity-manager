@@ -118,6 +118,10 @@ class EntityRegistry:
             return name, None
         devices = await DeviceRegistry(self.ws).list_devices()
         device = next((d for d in devices if d.get("id") == entry["device_id"]), None)
+        if device is None:
+            # Without the device its name is unknown, and storing the whole
+            # name would show it twice.
+            raise Exception(f"Could not find the device of {entity_id} before naming it")
         return name_to_store(name, entry, device), device
 
     async def _entry_of(self, entity_id: str) -> Dict[str, Any]:

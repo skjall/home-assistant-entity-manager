@@ -31,7 +31,6 @@ from dependency_updater import DependencyUpdater
 from device_registry import DeviceRegistry
 from entity_registry import EntityRegistry
 import ha_names
-from ha_names import shown_name
 from ha_websocket import HomeAssistantWebSocket
 from hierarchy_manager import normalize_name
 from jobs import new_job
@@ -291,8 +290,7 @@ async def load_areas_and_entities():
             entities_by_area[area_name]["domains"][domain].append(
                 {
                     "entity_id": entity_id,
-                    "friendly_name": shown_name(entity_reg, renamer_state["restructurer"].devices.get(device_id or ""))
-                    or entity_id,
+                    "friendly_name": renamer_state["restructurer"].current_name(entity_reg) or entity_id,
                     "state": "orphan" if is_orphan else "disabled",
                     "disabled_by": entity_reg.get("disabled_by"),
                     "is_orphan": is_orphan,
@@ -728,10 +726,7 @@ async def _preview_changes_async():
                 renamer_state["naming_overrides"].get_entity_override(registry_id) if registry_id else None
             )
 
-            current_friendly_name = (
-                shown_name(entity_reg, renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or ""))
-                or old_id
-            )
+            current_friendly_name = renamer_state["restructurer"].current_name(entity_reg) or old_id
 
             # Extract current basename from friendly_name by removing device name prefix
             current_basename = None
@@ -1120,9 +1115,7 @@ async def _execute_changes_async():
                 # What Home Assistant shows, not what it stores: since it puts
                 # the device name in front itself, the two differ, and comparing
                 # the stored part with a whole name rewrote it on every run.
-                current_friendly_name = shown_name(
-                    entity_reg, renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or "")
-                )
+                current_friendly_name = renamer_state["restructurer"].current_name(entity_reg)
 
                 needs_id_change = old_id != new_id
                 needs_friendly_name_change = current_friendly_name != friendly_name
@@ -1308,9 +1301,7 @@ async def execute_direct_handler(job, ctx):
             try:
                 # Check if entity is disabled and if we should enable it
                 entity_reg = renamer_state["restructurer"].entities.get(old_id, {})
-                current_name = shown_name(
-                    entity_reg, renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or "")
-                )
+                current_name = renamer_state["restructurer"].current_name(entity_reg)
 
                 # Skip only if BOTH ID and name are unchanged
                 id_unchanged = old_id == new_id
@@ -2146,7 +2137,7 @@ async def _get_hierarchy_async():
             area_id = entity_data.get("area_id") or device_data.get("area_id")
 
             # The name Home Assistant shows today, device name included.
-            original_name = shown_name(entity_data, device_data)
+            original_name = restructurer.current_name(entity_data)
 
             entity_context = restructurer.build_naming_context(entity_id, entity_data)
             base_name = entity_context["entity"]

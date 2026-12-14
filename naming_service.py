@@ -15,7 +15,6 @@ from app_state import renamer_state, ws_url
 from config_files import out_of_reach
 from dependency_updater import DependencyUpdater
 from entity_registry import EntityRegistry
-from ha_names import shown_name
 from ha_websocket import HomeAssistantWebSocket
 from reference_cache import invalidate_reference_checker_cache
 from registry import ensure_registry_loaded
@@ -193,7 +192,7 @@ async def proposed_naming(entity_id: str, entity_name: Optional[str] = None) -> 
     noted = _noted_type_part(resolution)
     return {
         "entity_id": entity_id,
-        "current_name": shown_name(entry, restructurer.devices.get(entry.get("device_id") or "")),
+        "current_name": restructurer.current_name(entry),
         "proposed_entity_id": new_entity_id,
         "proposed_name": new_name,
         "name_comes_from": resolution.get("won_by"),

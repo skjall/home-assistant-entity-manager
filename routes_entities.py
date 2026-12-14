@@ -19,7 +19,7 @@ from dependency_updater import DependencyUpdater
 from device_registry import DeviceRegistry
 from entity_registry import EntityRegistry
 from entity_restructurer import EntityRestructurer
-from ha_names import device_name, shown_name
+from ha_names import device_name
 from ha_websocket import HomeAssistantWebSocket
 from jobs import STATE_COMPLETED, STATE_FAILED, iso_now, new_job
 from naming_exception_adoption import supplied_key
@@ -835,8 +835,7 @@ async def rename_device_handler(job, ctx):
 
             # Skip if nothing would change
             restructurer = renamer_state["restructurer"]
-            entry = restructurer.entities[old_entity_id]
-            current_name = shown_name(entry, restructurer.devices.get(entry.get("device_id") or ""))
+            current_name = restructurer.current_name(restructurer.entities[old_entity_id])
             if new_entity_id == old_entity_id and new_friendly_name == current_name:
                 logger.info("  Skipping - no changes needed")
                 entities_skipped += 1

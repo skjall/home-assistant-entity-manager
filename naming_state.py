@@ -166,6 +166,20 @@ class NamingState:
         """How many entities carry a name from this add-on."""
         return len(self.data.get("entities", {}))
 
+    @staticmethod
+    def still_holds(applied_name: str, entry: Dict[str, Any], shown: str) -> bool:
+        """Whether the registry still carries the name noted as applied.
+
+        The one place this is decided. ``shown`` is the name Home Assistant
+        shows for the entry (see ha_names), which is what was noted: where it
+        puts the device name in front itself, the stored part is less. A name
+        cleared since is not ours even where the supplied name composes to the
+        same words, and a note of a cleared name holds while nothing is set.
+        """
+        if not applied_name:
+            return not (entry or {}).get("name")
+        return bool((entry or {}).get("name")) and shown == applied_name
+
     def ownership(self, entry: Dict[str, Any], shown: str, template_hash: str = "") -> Dict[str, Any]:
         """Who the current name of a registry entry belongs to.
 
@@ -193,12 +207,7 @@ class NamingState:
             }
 
         noted = stored.get("base_entity")
-        if stored["applied_name"]:
-            drifted = shown != stored["applied_name"]
-        else:
-            # Nothing noted means the name was cleared, and only a name set
-            # since then is a change.
-            drifted = current != stored["applied_name"]
+        drifted = not self.still_holds(stored["applied_name"], entry, shown)
         stale = bool(template_hash) and bool(stored["template_hash"]) and template_hash != stored["template_hash"]
         return {
             "name_owner": HA_UI if drifted else ENTITY_MANAGER,

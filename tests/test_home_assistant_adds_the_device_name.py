@@ -136,3 +136,23 @@ async def test_the_rename_reports_the_name_home_assistant_shows_not_the_stored_p
 
     assert result["entity_entry"]["name"] == "Effekt"
     assert result["shown_name"] == "Wohnzimmer Durchgang Spot 1 Effekt"
+
+
+@pytest.mark.asyncio
+async def test_without_the_device_nothing_is_written():
+    """Its name unknown, the whole name would show it twice."""
+    socket = FakeSocket(entry(), {"id": "another-device", "name": "Flur"})
+
+    with pytest.raises(Exception, match="device"):
+        await EntityRegistry(socket).update_entity("select.spot_effekt", name="Wohnzimmer Durchgang Spot 1 Effekt")
+
+    assert not any(m["type"] == "config/entity_registry/update" for m in socket.sent)
+
+
+def test_a_name_cleared_since_is_not_ours_even_where_the_words_match():
+    """Device name plus supplied name can spell the noted name by coincidence."""
+    from naming_state import NamingState
+
+    cleared = entry(name=None, original_name="Effekt")
+
+    assert not NamingState.still_holds("Wohnzimmer Durchgang Spot 1 Effekt", cleared, shown_name(cleared, SPOT))
