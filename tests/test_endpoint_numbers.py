@@ -1,0 +1,61 @@
+"""Matter's endpoint numbers end a name as a plain number: "Taste 1", not "Taste (1)".
+
+Matter supplies "Taste (1)" and "Taste (2)" for the two buttons of one device.
+The number tells them apart and is kept, the brackets are not: a rule carries
+a number on without them, and so does this.
+"""
+
+import pytest
+
+from entity_restructurer import EntityRestructurer
+from naming_overrides import NamingOverrides
+from naming_state import NamingState
+from naming_templates import NamingTemplates
+from type_mappings import TypeMappings
+
+
+@pytest.fixture
+def state(tmp_path):
+    return NamingState(str(tmp_path / "naming_state.json"))
+
+
+@pytest.fixture
+def restructurer(tmp_path, state):
+    built = EntityRestructurer(
+        client=object(),
+        naming_overrides=NamingOverrides(str(tmp_path / "overrides.json")),
+        type_mappings=TypeMappings(user_mappings_path=str(tmp_path / "unused.json")),
+        naming_templates=NamingTemplates(str(tmp_path / "templates.json")),
+        naming_state=state,
+    )
+    built.reading_only = True
+    built.floors = {}
+    built.areas = {"bad": {"area_id": "bad", "name": "Badezimmer"}}
+    built.devices = {"d": {"id": "d", "name": "Button Fertigmachen", "area_id": "bad"}}
+    built.entities = {
+        f"event.taste_{n}": {
+            "id": f"reg-{n}",
+            "entity_id": f"event.taste_{n}",
+            "device_id": "d",
+            "platform": "matter",
+            "original_name": f"Taste ({n})",
+            "name": None,
+        }
+        for n in (1, 2)
+    }
+    return built
+
+
+def test_siblings_are_numbered_without_brackets(restructurer):
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste 1"
+    assert restructurer.build_naming_context("event.taste_2", {})["entity"] == "Taste 2"
+
+
+def test_a_name_written_with_brackets_loses_them_on_the_next_run(restructurer, state):
+    """The note holds "Taste (1)" from before; the number stays, the brackets go."""
+    applied = "Badezimmer Button Fertigmachen Taste (1)"
+    restructurer.entities["event.taste_1"]["name"] = applied
+    state.record("reg-1", applied_name=applied, applied_entity_id="event.taste_1", base_entity="Taste (1)")
+    assert restructurer._our_note(restructurer.entities["event.taste_1"]) is not None
+
+    assert restructurer.build_naming_context("event.taste_1", {})["entity"] == "Taste 1"

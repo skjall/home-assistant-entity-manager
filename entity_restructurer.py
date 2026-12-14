@@ -1086,7 +1086,10 @@ class EntityRestructurer:
 
         Matter writes "Identifizieren (1)" even on a device with a single
         endpoint. The number is worth keeping only where a sibling carries the
-        same name, and then it belongs at the end of whatever the name becomes.
+        same name, and then it belongs at the end of whatever the name becomes -
+        as a plain number, "Taste 1", the way a rule carries a number on. It is
+        the endpoint's own number, not a count: buttons on endpoints 2 and 5
+        stay "Taste 2" and "Taste 5" when a third one appears.
         """
         match = _ENDPOINT_NUMBER.match(name)
         if not match:
@@ -1102,7 +1105,21 @@ class EntityRestructurer:
             other_match = _ENDPOINT_NUMBER.match(other.get("original_name") or "")
             if other_match and other_match.group(1) == base:
                 siblings += 1
-        return base, f"({match.group(2)})" if siblings > 1 else ""
+        return base, match.group(2) if siblings > 1 else ""
+
+    def _endpoint_number_of_a_written_type(self, written: str, registry: Dict[str, Any]) -> Tuple[str, str]:
+        """Split Matter's endpoint number off a type part this add-on wrote earlier.
+
+        Only where the supplied name ends in the same number: a "(2)" the user
+        or a rule put into a name is theirs. Whether the number is kept at all
+        is decided as for the supplied name (see _split_endpoint_number).
+        """
+        noted = _ENDPOINT_NUMBER.match(written or "")
+        supplied = _ENDPOINT_NUMBER.match(registry.get("original_name") or "")
+        if not noted or not supplied or noted.group(2) != supplied.group(2):
+            return written, ""
+        _, number = self._split_endpoint_number(registry["original_name"], registry)
+        return noted.group(1), number
 
     @staticmethod
     def _without_device_prefix(name: str, prefixes: Tuple[str, ...]) -> str:
@@ -1309,6 +1326,10 @@ class EntityRestructurer:
             # note that is empty here is one somebody meant.
             noted = remembered is not None
             written = remembered if noted else unwound
+            # A type part written before endpoint numbers went plain still
+            # holds Matter's "Taste (1)". Taken apart like the supplied name,
+            # the number comes back plain and the rules see the word alone.
+            written, keep_number = self._endpoint_number_of_a_written_type(written, registry)
             if not written:
                 # A rule the user wrote still has its say - it can key on the
                 # translation key or the device class, neither of which needs a
@@ -1327,7 +1348,7 @@ class EntityRestructurer:
             # one that went in. If it says something else, the supplied name
             # has gone stale - it froze a device name that has since changed
             # - and the note is all that is left of the truth.
-            if supplied:
+            if supplied and not keep_number:
                 through_rules = self._resolve_supplied_name(supplied, entity_id, registry)
                 if canon(through_rules["value"]) == canon(written):
                     # Write the correction back, or it would have to be
@@ -1337,9 +1358,13 @@ class EntityRestructurer:
                     if self.naming_state is not None and not self.reading_only and canon(supplied) != canon(written):
                         self.naming_state.resupply(registry.get("id") or "", supplied)
                     return through_rules
-            return self._resolve_supplied_name(
+            resolution = self._resolve_supplied_name(
                 written, entity_id, registry, won_by="original" if noted else "legacy_parse"
             )
+            if keep_number:
+                resolution = dict(resolution)
+                resolution["value"] = f"{resolution['value']} {keep_number}".strip()
+            return resolution
 
         native = (registry.get("original_name"), state.get("original_name"))
         name = next((candidate for candidate in native if candidate), None)
