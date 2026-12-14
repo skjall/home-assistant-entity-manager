@@ -166,7 +166,7 @@ class NamingState:
         """How many entities carry a name from this add-on."""
         return len(self.data.get("entities", {}))
 
-    def ownership(self, entry: Dict[str, Any], template_hash: str = "", shown: Optional[str] = None) -> Dict[str, Any]:
+    def ownership(self, entry: Dict[str, Any], shown: str, template_hash: str = "") -> Dict[str, Any]:
         """Who the current name of a registry entry belongs to.
 
         ``entry`` is a registry entry as Home Assistant sends it, ``shown`` the
@@ -193,7 +193,7 @@ class NamingState:
             }
 
         noted = stored.get("base_entity")
-        if stored["applied_name"] and shown is not None:
+        if stored["applied_name"]:
             drifted = shown != stored["applied_name"]
         else:
             # Nothing noted means the name was cleared, and only a name set

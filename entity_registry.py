@@ -116,13 +116,8 @@ class EntityRegistry:
             raise Exception(f"Could not read {entity_id} from the registry before naming it")
         if not composes_device_name(entry) or not entry.get("device_id"):
             return name, None
-        msg_id = await self.ws._send_message({"type": "config/device_registry/list"})
-        answer = await self.ws._receive_message()
-        while answer.get("id") != msg_id:
-            answer = await self.ws._receive_message()
-        if not answer.get("success"):
-            raise Exception(f"Could not read the device of {entity_id}: {answer}")
-        device = next((d for d in answer.get("result", []) if d.get("id") == entry["device_id"]), None)
+        devices = await DeviceRegistry(self.ws).list_devices()
+        device = next((d for d in devices if d.get("id") == entry["device_id"]), None)
         return name_to_store(name, entry, device), device
 
     async def _entry_of(self, entity_id: str) -> Dict[str, Any]:

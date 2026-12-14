@@ -20,6 +20,7 @@ from device_registry import DeviceRegistry
 import device_swap
 from device_swap import SwapExecutor, propose_mapping
 from entity_registry import EntityRegistry
+from ha_names import device_name
 from ha_websocket import HomeAssistantWebSocket
 from jobs import new_job
 from lovelace_updater import LovelaceUpdater
@@ -42,7 +43,7 @@ def _device_snapshot(restructurer, device_id: str) -> dict:
     d = restructurer.devices.get(device_id, {}) or {}
     return {
         "device_id": device_id,
-        "name": d.get("name_by_user") or d.get("name") or "",
+        "name": device_name(d),
         # Der Bereich gehört zur Identität, die beim Ersetzen übergeht.
         "area_id": d.get("area_id"),
         "integrations": extract_integrations(d),
@@ -110,7 +111,7 @@ async def _swap_devices_async():
         devices.append(
             {
                 "device_id": device_id,
-                "name": d.get("name_by_user") or d.get("name") or "",
+                "name": device_name(d),
                 "area": areas.get(d.get("area_id"), ""),
                 "area_id": d.get("area_id"),
                 "integrations": extract_integrations(d),

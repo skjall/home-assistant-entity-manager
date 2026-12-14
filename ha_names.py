@@ -47,19 +47,13 @@ def _without_prefix(name: Optional[str], prefix: str) -> Optional[str]:
     return stripped if not first_word.islower() else stripped[0].upper() + stripped[1:]
 
 
-def shown_name(
-    entry: Mapping[str, Any],
-    device: Optional[Mapping[str, Any]],
-    state_name: Optional[str] = None,
-) -> str:
+def shown_name(entry: Mapping[str, Any], device: Optional[Mapping[str, Any]]) -> str:
     """The name Home Assistant shows for this entity.
 
-    ``state_name`` is Home Assistant's own answer, the friendly name of the
-    entity's state, and wins where there is one: it also covers the names the
-    registry keeps to itself. Without a state the rule is worked out here.
+    Worked out from the registry alone, the same way everywhere: the list, the
+    comparison before a write and the write itself must agree on it, and not
+    every one of them has the entity's state to hand.
     """
-    if state_name:
-        return state_name
     entry = entry or {}
     name = entry.get("name")
     original = entry.get("original_name")

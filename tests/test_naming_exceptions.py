@@ -9,12 +9,18 @@ what "leave this one alone" actually leaves alone.
 import pytest
 
 from entity_restructurer import EntityRestructurer
+from ha_names import shown_name
 from naming_overrides import NamingOverrides
 from naming_rules import NamingRules
 from naming_state import NamingState
 from naming_templates import NamingTemplates
 from type_mappings import DEFAULT_SYSTEM_MAPPINGS, TypeMappings
 import web_ui
+
+
+def ownership_of(state, entry, **kwargs):
+    """Ownership as the list asks for it; these entries carry no device."""
+    return state.ownership(entry, shown_name(entry, None), **kwargs)
 
 
 @pytest.fixture
@@ -133,8 +139,8 @@ def test_an_adopted_name_stops_counting_as_changed_elsewhere(client):
 
     api.post("/api/naming/exceptions/adopt", json={"registry_id": "reg-a"})
 
-    assert state.ownership(entry)["drift"] is False
-    assert state.ownership(entry)["name_owner"] == "entity_manager"
+    assert ownership_of(state, entry)["drift"] is False
+    assert ownership_of(state, entry)["name_owner"] == "entity_manager"
 
 
 def test_a_name_that_fits_no_template_is_adopted_as_it_stands(client):

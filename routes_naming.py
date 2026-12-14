@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional, Tuple
 from flask import Blueprint, jsonify, request
 
 from app_state import ha_translations, renamer_state
-from ha_names import shown_name
+from ha_names import device_name, shown_name
 from naming_canon import canon
 import naming_overrides
 from naming_rules import (
@@ -823,7 +823,7 @@ def rule_entities(rule_id: str):
                 "proposed_id": proposed_id,
                 # Where to go and look at it.
                 "device_id": entity_data.get("device_id") or "",
-                "device_name": device.get("name_by_user") or device.get("name") or "",
+                "device_name": device_name(device),
                 "area_id": device.get("area_id") or entity_data.get("area_id") or "",
                 # Named one by one rather than caught by what it supplies.
                 "by_name": bool(entity_data.get("id")) and entity_data["id"] in rules._entities_of(rule),
@@ -1284,11 +1284,13 @@ def naming_exception_adopt():
     if not entity_id:
         return jsonify({"error": "unknown entity"}), 404
 
-    current = entity.get("name") or ""
-    if not current:
+    if not entity.get("name"):
         return jsonify({"error": "this entity carries no name of its own"}), 400
 
     restructurer = renamer_state["restructurer"]
+    # The whole name, as Home Assistant shows it: the template takes that
+    # apart, and that is what every other name noted here is.
+    current = shown_name(entity, restructurer.devices.get(entity.get("device_id") or ""))
     context = restructurer.build_naming_context(entity_id, entity, ignore_exception=True)
     # An empty answer is an answer: the template matched and the name has no
     # type part of its own. Falling back to the whole name here stored the

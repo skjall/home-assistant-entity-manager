@@ -30,6 +30,7 @@ import core_readiness
 from dependency_updater import DependencyUpdater
 from device_registry import DeviceRegistry
 from entity_registry import EntityRegistry
+import ha_names
 from ha_names import shown_name
 from ha_websocket import HomeAssistantWebSocket
 from hierarchy_manager import normalize_name
@@ -701,9 +702,6 @@ async def _preview_changes_async():
         logger.info(f"Entities in registry: {len(entities_registry)}, Devices in registry: {len(devices_registry)}")
 
         for old_id, (new_id, friendly_name) in mapping.items():
-            # Finde aktuelle Entity Info
-            current_info = next((e for e in entities if e["entity_id"] == old_id), {})
-
             # Hole Device Info
             entity_reg = entities_registry.get(old_id, {})
             device_id = entity_reg.get("device_id")
@@ -716,7 +714,7 @@ async def _preview_changes_async():
                 device = devices_registry[device_id]
                 device_info = {
                     "id": device_id,
-                    "name": device.get("name_by_user") or device.get("name", "Unbekanntes Gerät"),
+                    "name": ha_names.device_name(device) or "Unbekanntes Gerät",
                     "manufacturer": device.get("manufacturer", ""),
                     "model": device.get("model", ""),
                     "area_id": device.get("area_id"),
@@ -731,11 +729,7 @@ async def _preview_changes_async():
             )
 
             current_friendly_name = (
-                shown_name(
-                    entity_reg,
-                    renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or ""),
-                    current_info.get("friendly_name"),
-                )
+                shown_name(entity_reg, renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or ""))
                 or old_id
             )
 
@@ -1127,9 +1121,7 @@ async def _execute_changes_async():
                 # the device name in front itself, the two differ, and comparing
                 # the stored part with a whole name rewrote it on every run.
                 current_friendly_name = shown_name(
-                    entity_reg,
-                    renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or ""),
-                    (states_by_id.get(old_id) or {}).get("attributes", {}).get("friendly_name"),
+                    entity_reg, renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or "")
                 )
 
                 needs_id_change = old_id != new_id
@@ -1316,7 +1308,9 @@ async def execute_direct_handler(job, ctx):
             try:
                 # Check if entity is disabled and if we should enable it
                 entity_reg = renamer_state["restructurer"].entities.get(old_id, {})
-                current_name = entity_reg.get("original_name") or entity_reg.get("name")
+                current_name = shown_name(
+                    entity_reg, renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or "")
+                )
 
                 # Skip only if BOTH ID and name are unchanged
                 id_unchanged = old_id == new_id
@@ -1964,7 +1958,7 @@ def ownership_of(entity_data: dict, template_hash: str, shown: str) -> dict:
     since it was written - the last being a reason for a different proposal,
     not a sign that anybody touched the name.
     """
-    state = renamer_state["naming_state"].ownership(entity_data, template_hash, shown)
+    state = renamer_state["naming_state"].ownership(entity_data, shown, template_hash)
     return {
         "name_owner": state["name_owner"],
         "drift": state["drift"],
@@ -2059,7 +2053,7 @@ async def _get_hierarchy_async():
 
         devices = []
         for device_id, device_data in restructurer.devices.items():
-            raw_name = device_data.get("name_by_user") or device_data.get("name", "")
+            raw_name = ha_names.device_name(device_data)
             area_id = device_data.get("area_id")
 
             # Strip area prefix from device name

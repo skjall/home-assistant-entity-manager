@@ -19,6 +19,8 @@ import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ha_client import HomeAssistantClient
+import ha_names
+from ha_names import shown_name
 from hierarchy_manager import normalize_name
 from naming_canon import canon
 from naming_display import DEFAULT_CASE, normalize_display
@@ -424,7 +426,7 @@ class EntityRestructurer:
         if not integration and self.type_mappings:
             integration = self.type_mappings.detect_integration(entity_id) or ""
 
-        raw_device_name = device.get("name_by_user") or device.get("name") or device.get("model") or ""
+        raw_device_name = ha_names.device_name(device) or device.get("model") or ""
         partial_context = {
             "floor": floor.get("name", ""),
             "floor_id": floor_id,
@@ -521,6 +523,17 @@ class EntityRestructurer:
                 name = name[len(prefix) :].strip()
         return name
 
+    def _written_name(self, registry: Dict[str, Any]) -> str:
+        """The whole name of an entity that carries one of its own, else "".
+
+        Where Home Assistant puts the device name in front itself, the registry
+        stores only what follows it; the names this add-on writes and notes,
+        and that its templates take apart, are whole ones.
+        """
+        if not registry.get("name"):
+            return ""
+        return shown_name(registry, self.devices.get(registry.get("device_id") or ""))
+
     def _our_note(self, registry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """The note about this name, if the registry still holds the name it records.
 
@@ -531,7 +544,7 @@ class EntityRestructurer:
         if self.naming_state is None:
             return None
         stored = self.naming_state.get(registry.get("id") or "")
-        if not stored or stored["applied_name"] != (registry.get("name") or ""):
+        if not stored or stored["applied_name"] != self._written_name(registry):
             return None
         return stored
 
@@ -589,13 +602,13 @@ class EntityRestructurer:
         nothing else in the list holds it.
         """
         registry = self.entities.get(entity_id, {})
-        written = registry.get("name") or ""
+        written = self._written_name(registry)
         if not written:
             return ""
         if context is None:
             context = self.build_naming_context(entity_id, {})
         device = self.devices.get(registry.get("device_id") or "", {})
-        raw_device_name = device.get("name_by_user") or device.get("name") or device.get("model") or ""
+        raw_device_name = ha_names.device_name(device) or device.get("model") or ""
         # The area the name carries is the one it was written under, which is
         # not the one being asked about while a move is staged: taken from the
         # context alone, the old area stayed in the name and the row read
@@ -1272,7 +1285,7 @@ class EntityRestructurer:
             # A note from before the type part was kept holds nothing to go by,
             # but a name of ours was rendered by our own templates, so unwinding
             # it gives that part back.
-            unwound = self._strip_applied_entity_name(registry.get("name") or "", prefixes, context)
+            unwound = self._strip_applied_entity_name(self._written_name(registry), prefixes, context)
             # An empty note is an answer of its own: the name is area and device
             # and ends there. Notes from before the type part was kept said the
             # same for every entity, and they no longer reach here - loading the
@@ -1324,7 +1337,7 @@ class EntityRestructurer:
         # those tell the two apart. Proposing the supplied name would throw the
         # zone away and leave a bare counter behind.
         if name:
-            standing = self._strip_applied_entity_name(registry.get("name") or "", prefixes, context)
+            standing = self._strip_applied_entity_name(self._written_name(registry), prefixes, context)
             # Only where the area and device were really taken off: unwinding
             # answers with the whole name when it does not recognise the
             # template, and that name still carries them - taking it as the
@@ -1359,7 +1372,7 @@ class EntityRestructurer:
         # Unwind the entity template before reusing them, otherwise each run
         # prepends the hierarchy again and the name grows without bound.
         applied = next(
-            (candidate for candidate in (registry.get("name"), state.get("name")) if candidate),
+            (candidate for candidate in (self._written_name(registry), state.get("name")) if candidate),
             None,
         )
         if applied is not None:
@@ -1421,7 +1434,7 @@ class EntityRestructurer:
             area = self.areas.get(area_id, {}) if area_id else {}
             floor_id = area.get("floor_id") or ""
             floor = self.floors.get(floor_id, {}) if floor_id else {}
-            raw_name = device.get("name_by_user") or device.get("name") or device.get("model") or ""
+            raw_name = ha_names.device_name(device) or device.get("model") or ""
             context = {
                 "floor": floor.get("name", ""),
                 "floor_id": floor_id,

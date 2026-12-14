@@ -35,10 +35,6 @@ def test_a_supplied_name_that_carries_the_device_name_does_not_carry_it_twice():
     assert shown == "Wohnzimmer Durchgang Spot 1 Effect"
 
 
-def test_the_name_home_assistant_reports_wins():
-    assert shown_name(entry(name="Effekt"), SPOT, "Wie im Zustand") == "Wie im Zustand"
-
-
 def test_an_older_home_assistant_shows_the_stored_name_as_it_is():
     old = {"entity_id": "select.spot_effekt", "device_id": "dev-spot", "name": "Spot Effekt"}
 

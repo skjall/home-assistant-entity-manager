@@ -11,11 +11,18 @@ import json
 import pytest
 
 from entity_restructurer import EntityRestructurer
+from ha_names import shown_name
 from naming_overrides import NamingOverrides
 from naming_rules import NamingRules
 from naming_state import NamingState
 from naming_templates import NamingTemplates
 from type_mappings import DEFAULT_SYSTEM_MAPPINGS, TypeMappings
+
+
+def ownership_of(state, entry, **kwargs):
+    """Ownership as the list asks for it; these entries carry no device."""
+    return state.ownership(entry, shown_name(entry, None), **kwargs)
+
 
 TEMPLATES = {
     "device_name": "{area} {device}",
@@ -107,7 +114,7 @@ def test_an_older_note_still_falls_back_to_taking_the_name_apart(restructurer, s
 def test_ownership_still_reports_a_missing_type_part_as_a_string(restructurer, state):
     state.record("reg-a", applied_name=APPLIED, applied_entity_id="switch.a")
 
-    assert state.ownership(restructurer.entities["switch.a"])["base_entity"] == ""
+    assert ownership_of(state, restructurer.entities["switch.a"])["base_entity"] == ""
 
 
 def write_a_version_one_file(path, applied_name, base_entity):

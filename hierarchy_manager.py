@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from slugify import slugify
 
-from ha_names import shown_name
+from ha_names import device_name, shown_name
 
 logger = logging.getLogger(__name__)
 
@@ -275,7 +275,7 @@ class HierarchyManager:
             area_id = device_data.get("area_id")
 
             # Get raw device name from HA
-            raw_device_name = device_data.get("name_by_user") or device_data.get("name", "")
+            raw_device_name = device_name(device_data)
 
             # Strip area prefix to get base name
             # e.g., "Büro Homepod" with area "Büro" -> "Homepod"
