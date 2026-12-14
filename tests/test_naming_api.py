@@ -596,8 +596,9 @@ def test_a_rules_wording_can_be_changed_without_touching_where_it_applies(client
     assert changed["filters"] == [{"registry_id": "reg-a"}, {"registry_id": "reg-b"}]
 
 
-def test_a_preview_right_after_a_restart_reads_the_registry_first(client, monkeypatch):
-    """Nothing has read the registry yet; the preview must not call every entity unknown."""
+@pytest.fixture
+def unread_registry(client, monkeypatch):
+    """Right after a restart: nothing read yet, and reading brings the entities."""
     restructurer = web_ui.renamer_state["restructurer"]
     loaded = restructurer.entities
     monkeypatch.setattr(restructurer, "entities", {})
@@ -606,24 +607,19 @@ def test_a_preview_right_after_a_restart_reads_the_registry_first(client, monkey
         restructurer.entities = loaded
 
     monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+    return client
 
-    response = client.post("/api/naming/preview", json={"entity_id": "number.a_effect_speed"})
+
+def test_a_preview_right_after_a_restart_reads_the_registry_first(unread_registry):
+    """Nothing has read the registry yet; the preview must not call every entity unknown."""
+    response = unread_registry.post("/api/naming/preview", json={"entity_id": "number.a_effect_speed"})
 
     assert response.status_code == 200
     assert response.get_json()["rendered"]["entity_id"] == "number.kuche_deckenleuchte_effect_speed"
 
 
-def test_every_naming_route_reads_the_registry_first(client, monkeypatch):
+def test_every_naming_route_reads_the_registry_first(unread_registry):
     """Not only the preview: the supplied names were an empty list after a restart."""
-    restructurer = web_ui.renamer_state["restructurer"]
-    loaded = restructurer.entities
-    monkeypatch.setattr(restructurer, "entities", {})
-
-    async def load():
-        restructurer.entities = loaded
-
-    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
-
-    originals = client.get("/api/naming/originals").get_json()["originals"]
+    originals = unread_registry.get("/api/naming/originals").get_json()["originals"]
 
     assert {item["key"] for item in originals} == {"effect_speed"}
