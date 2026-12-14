@@ -8,12 +8,15 @@ what exists asks here and gets the cheap half, loaded once.
 import asyncio
 import logging
 import threading
-from typing import Awaitable, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 from app_state import ha_token, ha_translations, init_client, renamer_state, ws_url
 from ha_websocket import HomeAssistantWebSocket
 from json_store import new_lock
 from naming_exception_adoption import adopt_exceptions, forget_missing
+
+if TYPE_CHECKING:
+    from entity_restructurer import EntityRestructurer
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +47,7 @@ class RegistryWatch:
         self._listening = listening
         self._changed = not listening
         self._thread = None
+        self._connected = False
         # Reading takes a socket and a tenth of a second; only one caller does it.
         self._reading = new_lock()
         self._reads_done = 0
@@ -84,6 +88,7 @@ class RegistryWatch:
         asyncio.set_event_loop(loop)
         pause = 5
         while True:
+            self._connected = False
             try:
                 loop.run_until_complete(self._listen())
             except Exception as error:  # noqa: BLE001 - the watch must outlive any one connection
@@ -93,6 +98,9 @@ class RegistryWatch:
                 )
             self._listening = False
             self._changed = True
+            # Backing off is for a Home Assistant that is not answering; one that
+            # was listened to and then dropped is retried as quickly as at first.
+            pause = 5 if self._connected else pause
             loop.run_until_complete(asyncio.sleep(pause))
             pause = min(pause * 2, 300)
 
@@ -105,6 +113,7 @@ class RegistryWatch:
             # Whatever changed while nobody listened is not known.
             self._changed = True
             self._listening = True
+            self._connected = True
             logger.info("Watching the registries for changes")
             while True:
                 message = await ws._receive_message()
@@ -160,7 +169,7 @@ async def ensure_registry_loaded() -> None:
     await registry_watch.keep_current(lambda: bool(restructurer.entities), lambda: _load_registry(restructurer))
 
 
-async def _load_registry(restructurer) -> bool:
+async def _load_registry(restructurer: "EntityRestructurer") -> bool:
     """Read the registries once; whether that worked."""
     ws = HomeAssistantWebSocket(ws_url(), ha_token())
     try:

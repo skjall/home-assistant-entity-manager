@@ -192,6 +192,7 @@ def test_a_change_during_a_read_is_not_lost():
 
 
 def test_a_failed_read_vouches_for_nothing():
+    """A read that failed leaves the copy unconfirmed, so the next question reads again."""
     watch = registry.RegistryWatch(listening=True)
     reads = []
 
