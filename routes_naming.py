@@ -38,6 +38,42 @@ logger = logging.getLogger(__name__)
 naming = Blueprint("naming", __name__)
 
 
+# The naming routes that answer from their own stores alone, by endpoint or by
+# "endpoint METHOD". Everything else reads the registry first, so a new route is
+# covered without being listed.
+_WITHOUT_REGISTRY = {
+    "naming_rule_item DELETE",
+    "get_type_mappings",
+    "set_user_type_mapping",
+    "delete_user_type_mapping",
+    "learn_type_mapping",
+    "get_ha_language",
+    "naming_templates_config",
+    "naming_settings",
+    "naming_migration",
+    "naming_migration_resolve",
+    "naming_exception_delete",
+    "naming_exception_ignore",
+}
+
+
+@naming.before_request
+def _registry_first() -> None:
+    """The naming routes answer from the registry, so it is read before any of them.
+
+    One place rather than one call per route: a route that forgot it answered
+    "unknown entity" for everything right after a restart, until some other
+    request happened to read the registry.
+    """
+    endpoint = (request.endpoint or "").rpartition(".")[2]
+    if endpoint in _WITHOUT_REGISTRY or f"{endpoint} {request.method}" in _WITHOUT_REGISTRY:
+        return
+    try:
+        asyncio.run(ensure_registry_loaded())
+    except Exception as error:  # noqa: BLE001 - the route answers from what is held
+        logger.warning("Could not read the registry before %s: %s", endpoint, error)
+
+
 @naming.route("/api/naming_templates", methods=["GET", "PUT"])
 def naming_templates_config() -> Any:
     """Read or update the active naming templates."""
@@ -121,12 +157,6 @@ def naming_templates_sample() -> Any:
 
     ``entity_id`` asks for one by name, ``pick=random`` for any other one.
     """
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     restructurer = renamer_state.get("restructurer")
     if not restructurer or not restructurer.entities:
         return jsonify({"context": SAMPLE_FALLBACK, "entity_id": None})
@@ -153,12 +183,6 @@ def naming_templates_sample() -> Any:
 @naming.route("/api/naming_templates/sample/entities")
 def naming_templates_sample_entities() -> Any:
     """Every entity the preview can use, for the search field to filter."""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     restructurer = renamer_state.get("restructurer")
     if not restructurer or not restructurer.entities:
         return jsonify({"entities": []})
@@ -724,12 +748,6 @@ def naming_rules_collection():
         affected = _rule_affected_counts(renamer_state.get("restructurer"), rules)
         return jsonify({"rule": _rule_payload(rule, affected, _entity_ids_by_registry_id())})
 
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     _repair_rule_kinds(renamer_state.get("restructurer"), rules)
     affected = _rule_affected_counts(renamer_state.get("restructurer"), rules)
     language = request.args.get("lang") or rules.language
@@ -767,13 +785,6 @@ def rule_entities(rule_id: str):
     rule = next((one for one in rules.rules if one["id"] == rule_id), None)
     if rule is None:
         return jsonify({"error": "unknown rule"}), 404
-
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
 
     restructurer = renamer_state.get("restructurer")
     if restructurer is None or not restructurer.entities:
@@ -820,12 +831,6 @@ def rule_entities(rule_id: str):
 def naming_rules_unused():
     """The rules no entity in this home matches, and a way to be rid of them."""
     rules = renamer_state["naming_rules"]
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(ensure_registry_loaded())
-    finally:
-        loop.close()
     restructurer = renamer_state.get("restructurer")
     affected = _rule_affected_counts(restructurer, rules)
     if affected is None:
@@ -1194,6 +1199,10 @@ def _type_without_exception(entity_id: str, entity: dict) -> str:
 def _exception_rows():
     """Every exception with the entity it belongs to and what it still changes."""
     stored = renamer_state["naming_overrides"].get_all_entity_overrides()
+    restructurer = renamer_state.get("restructurer")
+    # Against a registry that could not be read every exception would look
+    # orphaned; none is called that until the registry says so.
+    registry_read = bool(restructurer is not None and restructurer.entities)
     rows = []
     for registry_id, entry in stored.items():
         entity_id, entity = _entity_of(registry_id)
@@ -1211,7 +1220,7 @@ def _exception_rows():
                 # An exception that says exactly what the rules already say
                 # changes nothing and only makes the list harder to read.
                 "redundant": bool(entity_id) and not (entry or {}).get("keep_original") and name == would_be,
-                "orphan": entity_id is None,
+                "orphan": registry_read and entity_id is None,
             }
         )
     rows.sort(key=lambda row: (row["entity_id"] or "￿", row["registry_id"]))
@@ -1238,6 +1247,11 @@ def naming_exceptions_cleanup():
     Only those whose value matches what the rules say anyway, and those whose
     entity no longer exists. Anything that still changes a name is left alone.
     """
+    restructurer = renamer_state.get("restructurer")
+    if restructurer is None or not restructurer.entities:
+        # Every exception would look orphaned against a registry that could not
+        # be read, and all of them would be deleted.
+        return jsonify({"error": "The registry could not be read; nothing was removed"}), 503
     overrides = renamer_state["naming_overrides"]
     removed = [row for row in _exception_rows() if row["redundant"] or row["orphan"]]
     for row in removed:

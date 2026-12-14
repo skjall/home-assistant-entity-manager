@@ -594,3 +594,100 @@ def test_a_rules_wording_can_be_changed_without_touching_where_it_applies(client
     changed = response.get_json()["rule"]
     assert changed["targets"]["de"] == "Geschwindigkeit"
     assert changed["filters"] == [{"registry_id": "reg-a"}, {"registry_id": "reg-b"}]
+
+
+@pytest.fixture
+def unread_registry(client, monkeypatch):
+    """Right after a restart: nothing read yet, and reading brings the entities."""
+    restructurer = web_ui.renamer_state["restructurer"]
+    loaded = restructurer.entities
+    monkeypatch.setattr(restructurer, "entities", {})
+
+    async def load():
+        restructurer.entities = loaded
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+    return client
+
+
+def test_a_preview_right_after_a_restart_reads_the_registry_first(unread_registry):
+    """Nothing has read the registry yet; the preview must not call every entity unknown."""
+    response = unread_registry.post("/api/naming/preview", json={"entity_id": "number.a_effect_speed"})
+
+    assert response.status_code == 200
+    assert response.get_json()["rendered"]["entity_id"] == "number.kuche_deckenleuchte_effect_speed"
+
+
+def test_the_supplied_names_read_the_registry_first(unread_registry):
+    """Not only the preview: the supplied names were an empty list after a restart."""
+    originals = unread_registry.get("/api/naming/originals").get_json()["originals"]
+
+    assert {item["key"] for item in originals} == {"effect_speed"}
+
+
+def test_a_route_that_needs_no_registry_does_not_wait_for_it(client, monkeypatch):
+    """The settings answer from their own store, also while Home Assistant is away."""
+    asked = []
+
+    async def load():
+        asked.append(True)
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+
+    assert client.get("/api/naming/settings").status_code == 200
+    assert asked == []
+
+
+def test_cleaning_up_against_an_unread_registry_removes_nothing(client, monkeypatch):
+    """Every exception looked orphaned when Home Assistant could not be read, and all were deleted."""
+    overrides = web_ui.renamer_state["naming_overrides"]
+    overrides.set_entity_override("reg-a", "Tempo")
+    monkeypatch.setattr(web_ui.renamer_state["restructurer"], "entities", {})
+
+    async def unreachable():
+        return None
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", unreachable)
+
+    response = client.post("/api/naming/exceptions/cleanup")
+
+    assert response.status_code == 503
+    assert overrides.get_entity_override("reg-a") is not None
+
+
+def test_deleting_a_rule_does_not_wait_for_the_registry(client, monkeypatch):
+    """Deleting reads only the rules; Home Assistant may be away."""
+    rule = client.post("/api/naming/learn", json={"entity_id": "number.a_effect_speed", "value": "Tempo"}).get_json()
+    asked = []
+
+    async def load():
+        asked.append(True)
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+
+    rule_id = rule["rule"]["id"]
+    assert client.delete(f"/api/naming/rules/{rule_id}").status_code == 200
+    assert asked == []
+
+
+def test_an_unread_registry_calls_no_exception_orphaned(client, monkeypatch):
+    """Listed against nothing, every exception looked like it had lost its entity."""
+    web_ui.renamer_state["naming_overrides"].set_entity_override("reg-a", "Tempo")
+    monkeypatch.setattr(web_ui.renamer_state["restructurer"], "entities", {})
+
+    async def unreachable():
+        return None
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", unreachable)
+
+    rows = client.get("/api/naming/exceptions").get_json()["exceptions"]
+    assert rows and not any(row["orphan"] for row in rows)
+
+
+def test_a_registry_that_cannot_be_reached_does_not_fail_the_route(client, monkeypatch):
+    async def broken():
+        raise RuntimeError("Home Assistant is not configured yet")
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", broken)
+
+    assert client.get("/api/naming/originals").status_code == 200
