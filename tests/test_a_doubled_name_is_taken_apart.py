@@ -143,3 +143,10 @@ def test_the_integrations_device_name_is_tried_too(restructurer):
     )
     applied = "Eve Energy 20EBO8301 Eve Energy 20EBO8301 Licht"
     assert restructurer._without_the_device_in_front("Eve Energy 20EBO8301 Licht", applied, entry) == "Licht"
+
+
+def test_a_device_name_inside_another_word_is_no_doubling(restructurer):
+    restructurer.devices["d"]["name_by_user"] = "RGB"
+    entry = restructurer.entities["light.spot"]
+
+    assert restructurer._without_the_device_in_front("RGB Licht", "MaxRGB RGB Licht", entry) == "RGB Licht"

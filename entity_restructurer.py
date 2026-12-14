@@ -612,7 +612,8 @@ class EntityRestructurer:
         for name in (ha_names.device_name(device), device.get("name")):
             # Compared the way _take_prefixes_off compares, or a name it cannot
             # take off would be recognised here and nothing would change.
-            if name and f"{name} {name} ".lower() in f"{applied} ".lower():
+            # Whole words: "MaxRGB RGB" is no doubled "RGB".
+            if name and f" {name} {name} ".lower() in f" {applied} ".lower():
                 # The one copy Home Assistant put in front, no more.
                 cleaned = self._take_prefixes_off(noted, (name,), once=True)
                 if cleaned and cleaned != noted:
