@@ -600,19 +600,12 @@ class EntityRestructurer:
         "Kammer IT Steckdose Schalter" - and the note outranks every other
         source, so each run rendered the device twice again. Only the device's
         names: the area or a model at the front of a type part is wording
-        somebody may have chosen. The cleaned part is written back and logged,
-        so the note is corrected once rather than on every read.
+        somebody may have chosen. The caller writes the cleaned part back, so
+        the note is corrected once rather than on every read.
         """
         device = self.devices.get(registry.get("device_id") or "", {})
         names = tuple(name for name in (ha_names.device_name(device), device.get("name")) if name)
-        cleaned = self._take_prefixes_off(noted, names)
-        if cleaned != noted:
-            logger.info(
-                "Noted type part %r of %s carried the device name; now %r", noted, registry.get("entity_id"), cleaned
-            )
-            if self.naming_state is not None and not self.reading_only:
-                self.naming_state.resupply(registry.get("id") or "", cleaned)
-        return cleaned
+        return self._take_prefixes_off(noted, names)
 
     @staticmethod
     def _take_prefixes_off(name: str, prefixes: Tuple[str, ...], once: bool = False, separator: str = " ") -> str:
@@ -1370,15 +1363,6 @@ class EntityRestructurer:
             # so the rules see the word alone - whether an earlier run wrote it
             # as Matter's "(1)", as a plain "1", or not at all.
             written = self._without_endpoint_number(written, registry, ours=True)
-            if not written:
-                # A rule the user wrote still has its say - it can key on the
-                # translation key or the device class, neither of which needs a
-                # word to go by. What must not answer here is Home Assistant's
-                # own lookup: it would name the device class and put a word back
-                # into a name that has none (see _resolve_supplied_name).
-                return self._resolve_supplied_name(
-                    "", entity_id, registry, won_by="original" if noted else "legacy_parse"
-                )
             supplied = self._without_endpoint_number(self._supplied_type(registry, state, prefixes), registry)
             # Which of the two is the type part and which is already the
             # answer? Put the supplied name through the rules: if that is
@@ -1389,19 +1373,34 @@ class EntityRestructurer:
             # has gone stale - it froze a device name that has since changed
             # - and the note is all that is left of the truth.
             through_rules = self._resolve_supplied_name(supplied, entity_id, registry) if supplied else None
-            if noted and not (through_rules and canon(through_rules["value"]) == canon(written)):
-                written = self._without_the_device_in_front(written, registry)
-                if not written:
-                    return self._resolve_supplied_name("", entity_id, registry, won_by="original")
-            if through_rules:
-                if canon(through_rules["value"]) == canon(written):
-                    # Write the correction back, or it would have to be
-                    # worked out again on every read - and the moment the
-                    # user edits the rule it can no longer be worked out at
-                    # all, because the two words stop agreeing.
-                    if self.naming_state is not None and not self.reading_only and canon(supplied) != canon(written):
-                        self.naming_state.resupply(registry.get("id") or "", supplied)
-                    return self._with_endpoint_number(through_rules, registry)
+            # The note as stored is weighed first: only one that does not
+            # answer can be one noted with the device in front of it.
+            correction = None
+            if noted and written and not (through_rules and canon(through_rules["value"]) == canon(written)):
+                cleaned = self._without_the_device_in_front(written, registry)
+                if cleaned != written:
+                    correction = written = cleaned
+            if through_rules and written and canon(through_rules["value"]) == canon(written):
+                # The supplied word is what went in; it is what the note keeps.
+                correction = supplied if canon(supplied) != canon(written) else correction
+            # Write the correction back, or it would have to be worked out
+            # again on every read - and the moment the user edits the rule it
+            # can no longer be worked out at all, because the two words stop
+            # agreeing.
+            if correction is not None and self.naming_state is not None and not self.reading_only:
+                self.naming_state.resupply(registry.get("id") or "", correction)
+                logger.info("Corrected the noted type part of %s to %r", entity_id, correction)
+            if not written:
+                # A rule the user wrote still has its say - it can key on the
+                # translation key or the device class, neither of which needs a
+                # word to go by. What must not answer here is Home Assistant's
+                # own lookup: it would name the device class and put a word back
+                # into a name that has none (see _resolve_supplied_name).
+                return self._resolve_supplied_name(
+                    "", entity_id, registry, won_by="original" if noted else "legacy_parse"
+                )
+            if through_rules and canon(through_rules["value"]) == canon(written):
+                return self._with_endpoint_number(through_rules, registry)
             resolution = self._resolve_supplied_name(
                 written, entity_id, registry, won_by="original" if noted else "legacy_parse"
             )
