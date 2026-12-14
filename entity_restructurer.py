@@ -610,7 +610,9 @@ class EntityRestructurer:
         """
         device = self.devices.get(registry.get("device_id") or "", {})
         for name in (ha_names.device_name(device), device.get("name")):
-            if name and f"{name} {name} ".casefold() in f"{applied} ".casefold():
+            # Compared the way _take_prefixes_off compares, or a name it cannot
+            # take off would be recognised here and nothing would change.
+            if name and f"{name} {name} ".lower() in f"{applied} ".lower():
                 # The one copy Home Assistant put in front, no more.
                 cleaned = self._take_prefixes_off(noted, (name,), once=True)
                 if cleaned and cleaned != noted:
