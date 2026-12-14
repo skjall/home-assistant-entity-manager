@@ -636,3 +636,35 @@ def test_a_route_that_needs_no_registry_does_not_wait_for_it(client, monkeypatch
 
     assert client.get("/api/naming/settings").status_code == 200
     assert asked == []
+
+
+def test_cleaning_up_against_an_unread_registry_removes_nothing(client, monkeypatch):
+    """Every exception looked orphaned when Home Assistant could not be read, and all were deleted."""
+    overrides = web_ui.renamer_state["naming_overrides"]
+    overrides.set_entity_override("reg-a", "Tempo")
+    monkeypatch.setattr(web_ui.renamer_state["restructurer"], "entities", {})
+
+    async def unreachable():
+        return None
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", unreachable)
+
+    response = client.post("/api/naming/exceptions/cleanup")
+
+    assert response.status_code == 503
+    assert overrides.get_entity_override("reg-a") is not None
+
+
+def test_deleting_a_rule_does_not_wait_for_the_registry(client, monkeypatch):
+    """Deleting reads only the rules; Home Assistant may be away."""
+    rule = client.post("/api/naming/learn", json={"entity_id": "number.a_effect_speed", "value": "Tempo"}).get_json()
+    asked = []
+
+    async def load():
+        asked.append(True)
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", load)
+
+    rule_id = rule["rule"]["id"]
+    assert client.delete(f"/api/naming/rules/{rule_id}").status_code == 200
+    assert asked == []

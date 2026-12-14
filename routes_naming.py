@@ -38,9 +38,11 @@ logger = logging.getLogger(__name__)
 naming = Blueprint("naming", __name__)
 
 
-# The naming routes that answer from their own stores alone. Everything else
-# reads the registry first, so a new route is covered without being listed.
+# The naming routes that answer from their own stores alone, by endpoint or by
+# "endpoint METHOD". Everything else reads the registry first, so a new route is
+# covered without being listed.
 _WITHOUT_REGISTRY = {
+    "naming_rule_item DELETE",
     "get_type_mappings",
     "set_user_type_mapping",
     "delete_user_type_mapping",
@@ -63,7 +65,8 @@ def _registry_first() -> None:
     "unknown entity" for everything right after a restart, until some other
     request happened to read the registry.
     """
-    if (request.endpoint or "").rpartition(".")[2] in _WITHOUT_REGISTRY:
+    endpoint = (request.endpoint or "").rpartition(".")[2]
+    if endpoint in _WITHOUT_REGISTRY or f"{endpoint} {request.method}" in _WITHOUT_REGISTRY:
         return
     asyncio.run(ensure_registry_loaded())
 
@@ -1237,6 +1240,11 @@ def naming_exceptions_cleanup():
     Only those whose value matches what the rules say anyway, and those whose
     entity no longer exists. Anything that still changes a name is left alone.
     """
+    restructurer = renamer_state.get("restructurer")
+    if restructurer is None or not restructurer.entities:
+        # Every exception would look orphaned against a registry that could not
+        # be read, and all of them would be deleted.
+        return jsonify({"error": "The registry could not be read; nothing was removed"}), 503
     overrides = renamer_state["naming_overrides"]
     removed = [row for row in _exception_rows() if row["redundant"] or row["orphan"]]
     for row in removed:
