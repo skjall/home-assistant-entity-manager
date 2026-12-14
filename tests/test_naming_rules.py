@@ -673,12 +673,14 @@ def test_an_endpoint_number_that_tells_siblings_apart_stays(restructurer):
         "id": "reg-second",
         "entity_id": "number.x_second",
         "device_id": "dev-two",
+        "platform": entity.get("platform"),
         "original_name": "Identifizieren (2)",
     }
 
     context = restructurer.build_naming_context("number.x_effect_speed", entity)
 
-    assert context["entity"] == "Identifizieren (1)"
+    # A plain number, the way a rule carries one on - not Matter's brackets.
+    assert context["entity"] == "Identifizieren 1"
 
 
 def test_a_bracket_that_is_the_only_difference_stays(restructurer):
