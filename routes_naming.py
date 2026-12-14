@@ -68,7 +68,10 @@ def _registry_first() -> None:
     endpoint = (request.endpoint or "").rpartition(".")[2]
     if endpoint in _WITHOUT_REGISTRY or f"{endpoint} {request.method}" in _WITHOUT_REGISTRY:
         return
-    asyncio.run(ensure_registry_loaded())
+    try:
+        asyncio.run(ensure_registry_loaded())
+    except Exception as error:  # noqa: BLE001 - the route answers from what is held
+        logger.warning("Could not read the registry before %s: %s", endpoint, error)
 
 
 @naming.route("/api/naming_templates", methods=["GET", "PUT"])
@@ -1196,6 +1199,10 @@ def _type_without_exception(entity_id: str, entity: dict) -> str:
 def _exception_rows():
     """Every exception with the entity it belongs to and what it still changes."""
     stored = renamer_state["naming_overrides"].get_all_entity_overrides()
+    restructurer = renamer_state.get("restructurer")
+    # Against a registry that could not be read every exception would look
+    # orphaned; none is called that until the registry says so.
+    registry_read = bool(restructurer is not None and restructurer.entities)
     rows = []
     for registry_id, entry in stored.items():
         entity_id, entity = _entity_of(registry_id)
@@ -1213,7 +1220,7 @@ def _exception_rows():
                 # An exception that says exactly what the rules already say
                 # changes nothing and only makes the list harder to read.
                 "redundant": bool(entity_id) and not (entry or {}).get("keep_original") and name == would_be,
-                "orphan": entity_id is None,
+                "orphan": registry_read and entity_id is None,
             }
         )
     rows.sort(key=lambda row: (row["entity_id"] or "￿", row["registry_id"]))

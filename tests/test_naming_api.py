@@ -668,3 +668,26 @@ def test_deleting_a_rule_does_not_wait_for_the_registry(client, monkeypatch):
     rule_id = rule["rule"]["id"]
     assert client.delete(f"/api/naming/rules/{rule_id}").status_code == 200
     assert asked == []
+
+
+def test_an_unread_registry_calls_no_exception_orphaned(client, monkeypatch):
+    """Listed against nothing, every exception looked like it had lost its entity."""
+    web_ui.renamer_state["naming_overrides"].set_entity_override("reg-a", "Tempo")
+    monkeypatch.setattr(web_ui.renamer_state["restructurer"], "entities", {})
+
+    async def unreachable():
+        return None
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", unreachable)
+
+    rows = client.get("/api/naming/exceptions").get_json()["exceptions"]
+    assert rows and not any(row["orphan"] for row in rows)
+
+
+def test_a_registry_that_cannot_be_reached_does_not_fail_the_route(client, monkeypatch):
+    async def broken():
+        raise RuntimeError("Home Assistant is not configured yet")
+
+    monkeypatch.setattr(routes_naming, "ensure_registry_loaded", broken)
+
+    assert client.get("/api/naming/originals").status_code == 200
