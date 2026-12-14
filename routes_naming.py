@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional, Tuple
 from flask import Blueprint, jsonify, request
 
 from app_state import ha_translations, renamer_state
+from ha_names import shown_name
 from naming_canon import canon
 import naming_overrides
 from naming_rules import (
@@ -28,7 +29,12 @@ from naming_rules import (
 )
 from naming_templates import NamingTemplateError
 from registry import ensure_registry_loaded
-from sanitize import sanitize_name, sanitize_registry_id, sanitize_string, validate_json_input
+from sanitize import (
+    sanitize_name,
+    sanitize_registry_id,
+    sanitize_string,
+    validate_json_input,
+)
 
 if TYPE_CHECKING:  # the type is only read, so the import stays out of the runtime
     from entity_restructurer import EntityRestructurer
@@ -129,7 +135,7 @@ def _sample_rows(restructurer: Any) -> list:
         rows.append(
             {
                 "entity_id": entity_id,
-                "name": entity_data.get("name") or entity_data.get("original_name") or entity_id,
+                "name": shown_name(entity_data, device) or entity_id,
                 "area": restructurer.areas.get(area_id, {}).get("name", ""),
             }
         )
@@ -805,7 +811,7 @@ def rule_entities(rule_id: str):
             {
                 "entity_id": entity_id,
                 "domain": entity_id.split(".")[0],
-                "name": entity_data.get("name") or entity_data.get("original_name") or "",
+                "name": shown_name(entity_data, device),
                 # What the rule caught this entity on, not what it might have:
                 # a device-class rule named after a translation key sends the
                 # reader looking for a rule that does not exist.

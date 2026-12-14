@@ -30,6 +30,7 @@ import core_readiness
 from dependency_updater import DependencyUpdater
 from device_registry import DeviceRegistry
 from entity_registry import EntityRegistry
+from ha_names import shown_name
 from ha_websocket import HomeAssistantWebSocket
 from hierarchy_manager import normalize_name
 from jobs import new_job
@@ -289,7 +290,8 @@ async def load_areas_and_entities():
             entities_by_area[area_name]["domains"][domain].append(
                 {
                     "entity_id": entity_id,
-                    "friendly_name": entity_reg.get("name") or entity_reg.get("original_name") or entity_id,
+                    "friendly_name": shown_name(entity_reg, renamer_state["restructurer"].devices.get(device_id or ""))
+                    or entity_id,
                     "state": "orphan" if is_orphan else "disabled",
                     "disabled_by": entity_reg.get("disabled_by"),
                     "is_orphan": is_orphan,
@@ -729,7 +731,12 @@ async def _preview_changes_async():
             )
 
             current_friendly_name = (
-                entity_reg.get("name") or entity_reg.get("original_name") or current_info.get("friendly_name", old_id)
+                shown_name(
+                    entity_reg,
+                    renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or ""),
+                    current_info.get("friendly_name"),
+                )
+                or old_id
             )
 
             # Extract current basename from friendly_name by removing device name prefix
@@ -1116,7 +1123,14 @@ async def _execute_changes_async():
 
                 # Check if entity ID or friendly name needs to be changed
                 entity_reg = renamer_state["restructurer"].entities.get(old_id, {})
-                current_friendly_name = entity_reg.get("name") or entity_reg.get("original_name") or ""
+                # What Home Assistant shows, not what it stores: since it puts
+                # the device name in front itself, the two differ, and comparing
+                # the stored part with a whole name rewrote it on every run.
+                current_friendly_name = shown_name(
+                    entity_reg,
+                    renamer_state["restructurer"].devices.get(entity_reg.get("device_id") or ""),
+                    (states_by_id.get(old_id) or {}).get("attributes", {}).get("friendly_name"),
+                )
 
                 needs_id_change = old_id != new_id
                 needs_friendly_name_change = current_friendly_name != friendly_name
@@ -1942,7 +1956,7 @@ def _strip_prefix(full_name: str, prefix: str) -> str:
     return full_name
 
 
-def ownership_of(entity_data: dict, template_hash: str) -> dict:
+def ownership_of(entity_data: dict, template_hash: str, shown: str) -> dict:
     """The provenance fields the entity list carries for one entity.
 
     Only what the interface needs to explain a name: who it belongs to, whether
@@ -1950,7 +1964,7 @@ def ownership_of(entity_data: dict, template_hash: str) -> dict:
     since it was written - the last being a reason for a different proposal,
     not a sign that anybody touched the name.
     """
-    state = renamer_state["naming_state"].ownership(entity_data, template_hash)
+    state = renamer_state["naming_state"].ownership(entity_data, template_hash, shown)
     return {
         "name_owner": state["name_owner"],
         "drift": state["drift"],
@@ -2137,8 +2151,8 @@ async def _get_hierarchy_async():
             device_data = restructurer.devices.get(device_id, {}) if device_id else {}
             area_id = entity_data.get("area_id") or device_data.get("area_id")
 
-            # Get original friendly name
-            original_name = entity_data.get("name") or entity_data.get("original_name") or ""
+            # The name Home Assistant shows today, device name included.
+            original_name = shown_name(entity_data, device_data)
 
             entity_context = restructurer.build_naming_context(entity_id, entity_data)
             base_name = entity_context["entity"]
@@ -2152,7 +2166,7 @@ async def _get_hierarchy_async():
                     "device_id": device_id,
                     "area_id": area_id,
                     "device_class": device_class,
-                    "original_name": original_name,  # Original HA friendly name
+                    "original_name": original_name,  # The name Home Assistant shows
                     "base_name": base_name,  # Stripped base name for editing
                     # What the entity is called today, so "keep this" has a word
                     # to put in the field.
@@ -2197,7 +2211,7 @@ async def _get_hierarchy_async():
                     ),
                     # Who the name in the registry belongs to right now, and
                     # whether it was changed outside this add-on since.
-                    **ownership_of(entity_data, template_hash),
+                    **ownership_of(entity_data, template_hash, original_name),
                     # Set when the proposal only got an id by numbering away
                     # from another entity that renders the same name.
                     "blocked": blocked_of(restructurer, entity_id),

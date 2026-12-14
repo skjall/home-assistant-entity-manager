@@ -1,6 +1,7 @@
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+from ha_names import composes_device_name, name_to_store, shown_name
 from ha_websocket import HomeAssistantWebSocket
 from label_registry import LabelRegistry
 import supplied_names as supplied_names_module
@@ -54,12 +55,15 @@ class EntityRegistry:
     ) -> Dict[str, Any]:
         message = {"type": "config/entity_registry/update", "entity_id": entity_id}
 
+        # ``name`` is the whole name the entity is to show; what is stored can
+        # be less, see ha_names.
+        stored_name, device = await self._name_to_store(entity_id, name) if name else (name, None)
         if new_entity_id:
             message["new_entity_id"] = new_entity_id
         if name is not None:
             # Home Assistant clears a name override on ``null``; an empty
             # string would be stored verbatim and keep shadowing original_name.
-            message["name"] = name or None
+            message["name"] = stored_name or None
         if labels is not None:
             message["labels"] = labels
         if enable:
@@ -88,11 +92,38 @@ class EntityRegistry:
         result = {**result, "verified": stored is not None}
         if stored is not None:
             result["entity_entry"] = stored
-            self._check_what_was_stored(stored, new_entity_id or entity_id, name)
+            self._check_what_was_stored(stored, new_entity_id or entity_id, stored_name)
+            # What the entity is called now, for whoever shows it; the stored
+            # part alone is not a name anybody sees.
+            if name is not None:
+                result["shown_name"] = shown_name(stored, device)
         if name is not None:
             self._note_applied_name(result, entity_id, new_entity_id, name, provenance)
             await self._carry_the_title(entity_id, name)
         return result
+
+    async def _name_to_store(self, entity_id: str, name: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """What to store for ``name``, and the device it was worked out against.
+
+        The device name is read at the moment of writing, not out of a copy: a
+        run that renames a device first and its entities after must strip the
+        new device name, not the one it started with.
+        """
+        entry = await self._entry_of(entity_id)
+        if not entry:
+            # Without the entry it is unknown whether Home Assistant adds the
+            # device name, and guessing wrong writes it twice.
+            raise Exception(f"Could not read {entity_id} from the registry before naming it")
+        if not composes_device_name(entry) or not entry.get("device_id"):
+            return name, None
+        msg_id = await self.ws._send_message({"type": "config/device_registry/list"})
+        answer = await self.ws._receive_message()
+        while answer.get("id") != msg_id:
+            answer = await self.ws._receive_message()
+        if not answer.get("success"):
+            raise Exception(f"Could not read the device of {entity_id}: {answer}")
+        device = next((d for d in answer.get("result", []) if d.get("id") == entry["device_id"]), None)
+        return name_to_store(name, entry, device), device
 
     async def _entry_of(self, entity_id: str) -> Dict[str, Any]:
         """One registry entry, for a path that never listed them all."""

@@ -166,13 +166,16 @@ class NamingState:
         """How many entities carry a name from this add-on."""
         return len(self.data.get("entities", {}))
 
-    def ownership(self, entry: Dict[str, Any], template_hash: str = "") -> Dict[str, Any]:
+    def ownership(self, entry: Dict[str, Any], template_hash: str = "", shown: Optional[str] = None) -> Dict[str, Any]:
         """Who the current name of a registry entry belongs to.
 
-        ``entry`` is a registry entry as Home Assistant sends it. ``drift``
-        means the name was changed outside this add-on; a template that has
-        changed since is reported separately, because a different proposal is
-        then expected and says nothing about who owns the name.
+        ``entry`` is a registry entry as Home Assistant sends it, ``shown`` the
+        name Home Assistant shows for it (see ha_names). The two differ where
+        Home Assistant puts the device name in front itself, and the name noted
+        here is the whole one. ``drift`` means the name was changed outside
+        this add-on; a template that has changed since is reported separately,
+        because a different proposal is then expected and says nothing about
+        who owns the name.
         """
         registry_id = (entry or {}).get("id") or ""
         current = (entry or {}).get("name") or ""
@@ -190,7 +193,12 @@ class NamingState:
             }
 
         noted = stored.get("base_entity")
-        drifted = current != stored["applied_name"]
+        if stored["applied_name"] and shown is not None:
+            drifted = shown != stored["applied_name"]
+        else:
+            # Nothing noted means the name was cleared, and only a name set
+            # since then is a change.
+            drifted = current != stored["applied_name"]
         stale = bool(template_hash) and bool(stored["template_hash"]) and template_hash != stored["template_hash"]
         return {
             "name_owner": HA_UI if drifted else ENTITY_MANAGER,
