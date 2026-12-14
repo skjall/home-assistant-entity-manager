@@ -78,10 +78,11 @@ class RegistryWatch:
 
     def start(self) -> None:
         """Listen from a thread of its own (idempotent)."""
-        if self._thread is not None:
-            return
-        self._thread = threading.Thread(target=self._run, name="registry-watch", daemon=True)
-        self._thread.start()
+        with self._reading:
+            if self._thread is not None:
+                return
+            self._thread = threading.Thread(target=self._run, name="registry-watch", daemon=True)
+            self._thread.start()
 
     def _run(self) -> None:
         loop = asyncio.new_event_loop()
@@ -106,8 +107,10 @@ class RegistryWatch:
 
     async def _listen(self) -> None:
         ws = HomeAssistantWebSocket(ws_url(), ha_token())
-        await ws.connect()
         try:
+            # Inside the try: a connection refused at authentication is
+            # closed as well, not left open on every retry.
+            await ws.connect()
             for event in REGISTRY_EVENTS:
                 await ws.subscribe_events(event, None)
             # Whatever changed while nobody listened is not known.
