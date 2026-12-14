@@ -8,6 +8,7 @@ reach them.
 import asyncio
 import logging
 import os
+from typing import Optional
 
 from api_token_store import ApiTokenStore
 from device_swap import SwapJobStore
@@ -46,9 +47,9 @@ naming_rules_store = NamingRules(
 )
 
 
-def ha_token() -> str:
-    """The token this add-on talks to Home Assistant with."""
-    return os.getenv("HA_TOKEN", os.getenv("SUPERVISOR_TOKEN", ""))
+def ha_token() -> Optional[str]:
+    """The token this add-on talks to Home Assistant with; None where there is none."""
+    return os.getenv("HA_TOKEN", os.getenv("SUPERVISOR_TOKEN"))
 
 
 renamer_state = {
@@ -87,7 +88,7 @@ ReferenceChecker.rename_log = renamer_state["rename_log"]
 
 # And the titles that name interface-built helpers, so a rename carries them
 # along instead of leaving the supplied name behind.
-EntityRegistry.supplied_names = SuppliedNames(os.getenv("HA_URL", ""), ha_token())
+EntityRegistry.supplied_names = SuppliedNames(os.getenv("HA_URL", ""), ha_token() or "")
 
 # Same for the record of which names came from here: every write goes through
 # EntityRegistry.update_entity, so no rename path can forget to note it.

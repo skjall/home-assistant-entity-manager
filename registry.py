@@ -45,12 +45,18 @@ class RegistryWatch:
     def __init__(self, listening: bool = False) -> None:
         """``listening`` says a copy is held and current; for tests, which have no Home Assistant."""
         self._listening = listening
-        self._changed = not listening
+        # Changes seen, and the count a successful read started at: the copy is
+        # current while the two agree. Counting rather than a flag, so a read
+        # still in flight never makes the copy look current early.
+        self._changes = 0
+        self._read_at = 0 if listening else -1
         self._thread = None
         self._connected = False
         # Reading takes a socket and a tenth of a second; only one caller does it.
         self._reading = new_lock()
-        self._reads_done = 0
+        # Reads started, and the number of the last one that succeeded.
+        self._reads_started = 0
+        self._last_good_read = 0
 
     async def keep_current(self, held: Callable[[], bool], read: Callable[[], Awaitable[bool]]) -> None:
         """Run ``read`` unless the copy ``held`` reports is still current.
@@ -60,21 +66,26 @@ class RegistryWatch:
         """
         if held() and self._up_to_date():
             return
-        asked_after = self._reads_done
+        asked_after = self._reads_started
         # Whoever arrives while another caller is reading waits here and then
         # takes that read, which began after they asked; without this every one
         # of them would open its own socket and read the whole registry again.
         with self._reading:
-            if held() and (self._up_to_date() or self._reads_done != asked_after):
+            if held() and (self._up_to_date() or self._last_good_read > asked_after):
                 return
-            # A change arriving during the read marks the copy again.
-            self._changed = False
-            if not await read():
-                self._changed = True
-            self._reads_done += 1
+            self._reads_started += 1
+            number, started_at = self._reads_started, self._changes
+            # A change arriving during the read moves the count past it, so the
+            # copy is not current afterwards either.
+            if await read():
+                self._read_at = started_at
+                self._last_good_read = number
+            else:
+                # A failed read vouches for nothing, not even the copy before it.
+                self._read_at = -1
 
     def _up_to_date(self) -> bool:
-        return self._listening and not self._changed
+        return self._listening and self._read_at == self._changes
 
     def start(self) -> None:
         """Listen from a thread of its own (idempotent)."""
@@ -98,7 +109,7 @@ class RegistryWatch:
                     error,
                 )
             self._listening = False
-            self._changed = True
+            self._changes += 1
             # Backing off is for a Home Assistant that is not answering; one that
             # was listened to and then dropped is retried as quickly as at first.
             pause = 5 if self._connected else pause
@@ -114,14 +125,14 @@ class RegistryWatch:
             for event in REGISTRY_EVENTS:
                 await ws.subscribe_events(event, None)
             # Whatever changed while nobody listened is not known.
-            self._changed = True
+            self._changes += 1
             self._listening = True
             self._connected = True
             logger.info("Watching the registries for changes")
             while True:
                 message = await ws._receive_message()
                 if message.get("type") == "event":
-                    self._changed = True
+                    self._changes += 1
         finally:
             self._listening = False
             await ws.disconnect()

@@ -160,7 +160,7 @@ def test_an_entity_added_later_is_known_after_the_registry_says_so(counted_regis
     asyncio.run(registry.ensure_registry_loaded())
     assert counted_registry == [True]
 
-    watch._changed = True  # what an entity_registry_updated event does
+    watch._changes += 1  # what an entity_registry_updated event does
     asyncio.run(registry.ensure_registry_loaded())
     assert counted_registry == [True, True]
 
@@ -182,7 +182,7 @@ def test_a_change_during_a_read_is_not_lost():
 
     async def read():
         reads.append(True)
-        watch._changed = True  # an event lands mid-read
+        watch._changes += 1  # an event lands mid-read
         return True
 
     asyncio.run(watch.keep_current(lambda: False, read))
@@ -204,3 +204,20 @@ def test_a_failed_read_vouches_for_nothing():
     asyncio.run(watch.keep_current(lambda: True, read))
 
     assert reads == [True, True]
+
+
+def test_a_caller_does_not_take_a_read_still_in_flight_for_current():
+    """The copy counts as current only once the read that brings it has finished."""
+    watch = registry.RegistryWatch(listening=True)
+    watch._changes += 1  # an entity was added
+    seen = []
+
+    async def read():
+        # Another caller asks while this read is still running.
+        seen.append(watch._up_to_date())
+        return True
+
+    asyncio.run(watch.keep_current(lambda: True, read))
+
+    assert seen == [False]
+    assert watch._up_to_date()
