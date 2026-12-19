@@ -53,11 +53,36 @@ def test_an_entity_without_a_device_still_says_what_it_is(restructurer):
     assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] != ""
 
 
-def test_a_translation_key_still_names_the_type(restructurer):
+class Translations:
+    """Home Assistant's words for translation keys: "shade" has one, "device_tracker" none."""
+
+    @staticmethod
+    def translation_key_name(platform, domain, key, language):
+        return {"shade": "Rollladen"}.get(key)
+
+    @staticmethod
+    def device_class_name(domain, device_class, language):
+        return None
+
+    @staticmethod
+    def name_for_key(key, language):
+        return None
+
+
+def test_a_translation_key_with_a_name_still_names_the_type(restructurer):
     """Something supplied is not nothing: the integration said what the entity is."""
+    restructurer.ha_translations = Translations()
     restructurer.entities["cover.buro_rechte_jalousie"]["translation_key"] = "shade"
 
     assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] != ""
+
+
+def test_a_translation_key_without_a_name_counts_as_nothing(restructurer):
+    """devolo marks its trackers "device_tracker"; Home Assistant shows the device name alone."""
+    restructurer.ha_translations = Translations()
+    restructurer.entities["cover.buro_rechte_jalousie"]["translation_key"] = "device_tracker"
+
+    assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] == ""
 
 
 def test_a_rename_with_the_live_state_agrees_with_the_preview(restructurer):
