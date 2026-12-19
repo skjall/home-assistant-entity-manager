@@ -106,6 +106,19 @@ class HaTranslations:
             self._entity.get(language, {}).get(_ENTITY.format(platform=platform, domain=domain, key=key))
         )
 
+    def names_the_key(self, platform: str, domain: str, key: str, language: str) -> Optional[bool]:
+        """Whether Home Assistant has a word for this translation key at all.
+
+        Placeholders count - Home Assistant fills them in and shows a name,
+        even where this add-on cannot use the word. None where the
+        integration's words were never loaded: that is not knowing, not "no".
+        """
+        if not platform or not domain or not key:
+            return False
+        if not self.loaded_for(language, [platform]):
+            return None
+        return bool(self._entity.get(language, {}).get(_ENTITY.format(platform=platform, domain=domain, key=key)))
+
     def domain_name(self, domain: str, language: str) -> Optional[str]:
         """The generic name of a domain, used when nothing more specific exists."""
         return self.device_class_name(domain, "_", language)

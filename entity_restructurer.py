@@ -1208,13 +1208,25 @@ class EntityRestructurer:
         return bool(name) and " " not in name and bool(_IDENTIFIER.match(name.strip()))
 
     def _named_by_translation_key(self, entity_id: str, registry: Dict[str, Any]) -> bool:
-        """Whether Home Assistant puts the entity's translation key into words."""
+        """Whether Home Assistant puts the entity's translation key into words.
+
+        Where its words for the integration could not be read, the key is
+        taken as naming the entity, as it was before: not knowing must not
+        turn every such entity into its device's name.
+        """
         translation_key = registry.get("translation_key")
-        if not translation_key or not self.ha_translations:
+        if not translation_key:
             return False
-        domain = entity_id.partition(".")[0]
         platform = registry.get("platform") or ""
-        return bool(self.ha_translations.translation_key_name(platform, domain, translation_key, self.language))
+        answer = (
+            self.ha_translations.names_the_key(platform, entity_id.partition(".")[0], translation_key, self.language)
+            if self.ha_translations
+            else None
+        )
+        if answer is None:
+            logger.debug("No translations of %s to tell whether %s is named; keeping its type", platform, entity_id)
+            return True
+        return answer
 
     def _home_assistant_name(
         self, entity_id: str, registry: Dict[str, Any], language: str, supplied: str = ""
