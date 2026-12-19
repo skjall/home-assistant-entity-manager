@@ -27,6 +27,7 @@ from naming_display import DEFAULT_CASE, normalize_display
 from naming_overrides import NamingOverrides
 from naming_rules import KIND_PRIORITY
 from naming_templates import NamingTemplates
+from type_mappings import DEFAULT_SYSTEM_MAPPINGS
 
 # Import new modules - optional for backward compatibility
 try:
@@ -591,6 +592,31 @@ class EntityRestructurer:
             if extracted is not None:
                 return self._take_prefixes_off(extracted, prefixes)
         return self._take_prefixes_off(name, prefixes)
+
+    def _object_id_words(
+        self, entity_id: str, registry: Dict[str, Any], prefixes: Tuple[str, ...], unnamed: bool
+    ) -> str:
+        """What an older integration left in the object id after the area and device, as words.
+
+        Such an integration supplies no names, and the end of the id is all that
+        tells its entities apart ("…_energy_consumed"). Not where that end is
+        only the domain this add-on once tacked on ("…_gerateortung"): read back
+        as a type, it put the word in again after every rename.
+        """
+        if registry.get("has_entity_name") or unnamed:
+            return ""
+        rest = self._take_prefixes_off(
+            entity_id.partition(".")[2],
+            tuple(normalize_name(prefix) for prefix in prefixes if prefix),
+            separator="_",
+        )
+        domain = entity_id.partition(".")[0]
+        # In every language it was ever written in, not only today's.
+        written = set(DEFAULT_SYSTEM_MAPPINGS["device_class"].get(domain, {}).values())
+        written.add(self.get_entity_type(entity_id))
+        if rest == domain or rest in {normalize_name(word) for word in written}:
+            return ""
+        return rest.replace("_", " ").title()
 
     def _without_the_device_in_front(self, noted: str, applied: str, registry: Dict[str, Any]) -> str:
         """A noted type part without the device name Home Assistant put in front of it.
@@ -1479,11 +1505,30 @@ class EntityRestructurer:
             base = self._strip_applied_entity_name(applied, prefixes, context)
             # Deliberately not "is not None": an empty type part is a name
             # built out of area and device alone, and there is nothing in it to
-            # resolve. The type then comes from the state below; where that has
-            # nothing either, a main entity is called like its device and one
-            # without a device after its domain.
+            # resolve. A main entity is then called like its device (below);
+            # anything else takes its type from the state, and from the domain
+            # where the state has nothing either.
             if base:
                 return self._resolve_supplied_name(base, entity_id, registry, won_by="legacy_parse")
+
+        # Nothing supplied at all - no name, no translation key, no device
+        # class - is how Home Assistant marks a device's main entity: it shows
+        # the device name alone. The name follows that instead of tacking on
+        # the domain ("Abdeckung", "Geräteortung"), which no rule could take
+        # off again. What an older integration left in the object id to tell
+        # siblings apart is kept. Decided before the state is read, so a
+        # preview without one and a rename with one agree; rules still have
+        # their say on the empty type part.
+        if (
+            registry.get("device_id")
+            and not registry.get("original_name")
+            and not registry.get("translation_key")
+            and not device_class
+        ):
+            words = self._object_id_words(entity_id, registry, prefixes, unnamed)
+            if words:
+                return plain(words, "fallback")
+            return self._resolve_supplied_name("", entity_id, registry, won_by="fallback")
 
         name = state.get("attributes", {}).get("friendly_name")
         if name is not None:
@@ -1493,26 +1538,13 @@ class EntityRestructurer:
 
             # Integrations without native entity names may expose only the
             # device name. Preserve their existing object-ID suffix.
-            object_id = self._take_prefixes_off(
-                entity_id.partition(".")[2],
-                tuple(normalize_name(prefix) for prefix in prefixes if prefix),
-                separator="_",
-            )
-            if object_id and not registry.get("has_entity_name") and not unnamed:
-                return plain(object_id.replace("_", " ").title(), "fallback")
-            return plain("", "fallback")
+            words = self._object_id_words(entity_id, registry, prefixes, unnamed)
+            return plain(words, "fallback")
 
         if device_class and self.ha_translations:
             supplied = self.ha_translations.device_class_name(entity_id.partition(".")[0], device_class, self.language)
             if supplied:
                 return plain(supplied, "device_class")
-        # Nothing supplied at all - no name, no translation key, no device
-        # class - is how Home Assistant marks a device's main entity: it shows
-        # the device name alone. The name follows that instead of tacking on
-        # the domain ("Abdeckung", "Geräteortung"), which no rule could take
-        # off again. Rules still have their say on the empty type part.
-        if registry.get("device_id") and not registry.get("translation_key") and not device_class:
-            return self._resolve_supplied_name("", entity_id, registry, won_by="fallback")
         entity_type = self.get_entity_type(entity_id, device_class)
         return plain(entity_type.replace("_", " ").title(), "device_class" if device_class else "fallback")
 

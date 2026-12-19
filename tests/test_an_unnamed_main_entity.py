@@ -58,3 +58,36 @@ def test_a_translation_key_still_names_the_type(restructurer):
     restructurer.entities["cover.buro_rechte_jalousie"]["translation_key"] = "shade"
 
     assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] != ""
+
+
+def test_a_rename_with_the_live_state_agrees_with_the_preview(restructurer):
+    """The rename passes Home Assistant's state, the preview does not; both say the same."""
+    state = {"attributes": {"friendly_name": "Büro Rechte Jalousie"}}
+
+    with_state = restructurer.build_naming_context("cover.buro_rechte_jalousie", state)["entity"]
+    without = restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"]
+
+    assert with_state == without == ""
+
+
+def test_the_domain_left_in_the_id_by_an_earlier_rename_is_no_type(restructurer):
+    """Renamed once to "…_abdeckung", the id handed the word back on every run."""
+    entry = restructurer.entities.pop("cover.buro_rechte_jalousie")
+    restructurer.entities["cover.buro_rechte_jalousie_abdeckung"] = {
+        **entry,
+        "entity_id": "cover.buro_rechte_jalousie_abdeckung",
+    }
+
+    context = restructurer.build_naming_context("cover.buro_rechte_jalousie_abdeckung", {})
+
+    assert context["entity"] == ""
+
+
+def test_what_the_id_tells_siblings_apart_by_is_kept(restructurer):
+    entry = restructurer.entities.pop("cover.buro_rechte_jalousie")
+    restructurer.entities["cover.buro_rechte_jalousie_lamellen"] = {
+        **entry,
+        "entity_id": "cover.buro_rechte_jalousie_lamellen",
+    }
+
+    assert restructurer.build_naming_context("cover.buro_rechte_jalousie_lamellen", {})["entity"] == "Lamellen"
