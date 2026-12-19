@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.3](https://github.com/skjall/home-assistant-entity-manager/compare/v1.6.2...v1.6.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* a name showing the device twice yields its type part once ([#212](https://github.com/skjall/home-assistant-entity-manager/issues/212)) ([086e8e6](https://github.com/skjall/home-assistant-entity-manager/commit/086e8e6bc213cd53fd2e05d7505abe9060207b53))
+* a noted type part carries no device name ([#215](https://github.com/skjall/home-assistant-entity-manager/issues/215)) ([b68a1be](https://github.com/skjall/home-assistant-entity-manager/commit/b68a1be83c1cbb6feb111300a18ec020d6a42f54))
+* a translation key Home Assistant has no word for is no name ([#218](https://github.com/skjall/home-assistant-entity-manager/issues/218)) ([cda64f7](https://github.com/skjall/home-assistant-entity-manager/commit/cda64f7f67d8769f824dd53a9d8dd18fc3ed8a56))
+* an entity added after the start is known without a restart ([#206](https://github.com/skjall/home-assistant-entity-manager/issues/206)) ([6dcef31](https://github.com/skjall/home-assistant-entity-manager/commit/6dcef31330193fb413b15e74b1da32cd7f15633e))
+* an entity its integration names nothing is called like its device ([#216](https://github.com/skjall/home-assistant-entity-manager/issues/216)) ([948b7b1](https://github.com/skjall/home-assistant-entity-manager/commit/948b7b15313a41dd53b145512e69ccd61c5d6c3e))
+* every naming route reads the registry first, not only the preview ([#204](https://github.com/skjall/home-assistant-entity-manager/issues/204)) ([27fd51a](https://github.com/skjall/home-assistant-entity-manager/commit/27fd51ae294df4188ef8791e5e9964f1b1125ad8))
+* Home Assistant adds the device name, so it is not written twice ([#207](https://github.com/skjall/home-assistant-entity-manager/issues/207)) ([2b07049](https://github.com/skjall/home-assistant-entity-manager/commit/2b07049c679e11518bf330ea374c708fd01236b9))
+* siblings are numbered "Taste 1", not Matter's "Taste (1)" ([#214](https://github.com/skjall/home-assistant-entity-manager/issues/214)) ([6b43e6c](https://github.com/skjall/home-assistant-entity-manager/commit/6b43e6c9244b4fe60d3425f6b376063fda57125c))
+
 ## [1.6.2](https://github.com/skjall/home-assistant-entity-manager/compare/v1.6.1...v1.6.2) (2026-11-20)
 
 
