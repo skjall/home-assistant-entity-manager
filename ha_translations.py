@@ -113,9 +113,11 @@ class HaTranslations:
         even where this add-on cannot use the word. None where the
         integration's words were never loaded: that is not knowing, not "no".
         """
-        if not platform or not domain or not key:
+        if not key:
             return False
-        if not self.loaded_for(language, [platform]):
+        # Without the integration or the domain there is nothing to look up in,
+        # which is not knowing either.
+        if not platform or not domain or not self.loaded_for(language, [platform]):
             return None
         return bool(self._entity.get(language, {}).get(_ENTITY.format(platform=platform, domain=domain, key=key)))
 

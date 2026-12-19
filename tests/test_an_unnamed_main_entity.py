@@ -155,3 +155,12 @@ def test_home_assistant_names_a_key_with_a_placeholder_too():
     assert translations.names_the_key("matter", "sensor", "warning", "de") is True
     assert translations.names_the_key("matter", "sensor", "device_tracker", "de") is False
     assert translations.names_the_key("devolo_home_network", "sensor", "warning", "de") is None
+
+
+def test_a_translation_key_without_a_platform_keeps_its_type(restructurer):
+    restructurer.ha_translations = Translations()
+    entry = restructurer.entities["cover.buro_rechte_jalousie"]
+    entry["translation_key"], entry["platform"] = "device_tracker", None
+    from ha_translations import HaTranslations
+
+    assert HaTranslations().names_the_key("", "cover", "device_tracker", "de") is None
