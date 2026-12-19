@@ -23,6 +23,10 @@ class FakeTypeMappings:
         """No mapping covers anything here; names pass through untouched."""
         return None
 
+    @staticmethod
+    def wordings(type_key):
+        return {type_key.replace("_", " ").title()}
+
 
 @pytest.fixture
 def restructurer(tmp_path):
