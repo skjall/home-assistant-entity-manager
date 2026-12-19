@@ -53,11 +53,40 @@ def test_an_entity_without_a_device_still_says_what_it_is(restructurer):
     assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] != ""
 
 
-def test_a_translation_key_still_names_the_type(restructurer):
+class Translations:
+    """Home Assistant's words for translation keys: "shade" has one, "device_tracker" none."""
+
+    @staticmethod
+    def translation_key_name(platform, domain, key, language):
+        return {"shade": "Rollladen"}.get(key)
+
+    @staticmethod
+    def names_the_key(platform, domain, key, language):
+        return key == "shade"
+
+    @staticmethod
+    def device_class_name(domain, device_class, language):
+        return None
+
+    @staticmethod
+    def name_for_key(key, language):
+        return None
+
+
+def test_a_translation_key_with_a_name_still_names_the_type(restructurer):
     """Something supplied is not nothing: the integration said what the entity is."""
+    restructurer.ha_translations = Translations()
     restructurer.entities["cover.buro_rechte_jalousie"]["translation_key"] = "shade"
 
     assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] != ""
+
+
+def test_a_translation_key_without_a_name_counts_as_nothing(restructurer):
+    """devolo marks its trackers "device_tracker"; Home Assistant shows the device name alone."""
+    restructurer.ha_translations = Translations()
+    restructurer.entities["cover.buro_rechte_jalousie"]["translation_key"] = "device_tracker"
+
+    assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] == ""
 
 
 def test_a_rename_with_the_live_state_agrees_with_the_preview(restructurer):
@@ -105,3 +134,33 @@ def test_a_supplied_name_that_says_nothing_counts_as_none(restructurer, supplied
 
 def test_the_domain_word_is_known_in_every_language(restructurer):
     assert {"Cover", "Abdeckung"} <= restructurer.type_mappings.wordings("cover")
+
+
+def test_a_translation_key_of_an_integration_not_loaded_keeps_its_type(restructurer):
+    """Not knowing is not "no name": the device name alone is only for what Home Assistant shows so."""
+    restructurer.entities["cover.buro_rechte_jalousie"]["translation_key"] = "device_tracker"
+
+    assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] != ""
+
+
+def test_home_assistant_names_a_key_with_a_placeholder_too():
+    """ "Warnung {slot_id}" is a name Home Assistant shows, even if this add-on cannot use the word."""
+    from ha_translations import HaTranslations
+
+    translations = HaTranslations()
+    translations._component["de"] = {}
+    translations._integrations["de"] = {"matter"}
+    translations._entity["de"] = {"component.matter.entity.sensor.warning.name": "Warnung {slot_id}"}
+
+    assert translations.names_the_key("matter", "sensor", "warning", "de") is True
+    assert translations.names_the_key("matter", "sensor", "device_tracker", "de") is False
+    assert translations.names_the_key("devolo_home_network", "sensor", "warning", "de") is None
+
+
+def test_a_translation_key_without_a_platform_keeps_its_type(restructurer):
+    restructurer.ha_translations = Translations()
+    entry = restructurer.entities["cover.buro_rechte_jalousie"]
+    entry["translation_key"], entry["platform"] = "device_tracker", None
+    from ha_translations import HaTranslations
+
+    assert HaTranslations().names_the_key("", "cover", "device_tracker", "de") is None

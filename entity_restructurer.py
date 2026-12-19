@@ -1207,6 +1207,27 @@ class EntityRestructurer:
         """True for a host name, an IP address or a hardware address."""
         return bool(name) and " " not in name and bool(_IDENTIFIER.match(name.strip()))
 
+    def _named_by_translation_key(self, entity_id: str, registry: Dict[str, Any]) -> bool:
+        """Whether Home Assistant puts the entity's translation key into words.
+
+        Where its words for the integration could not be read, the key is
+        taken as naming the entity, as it was before: not knowing must not
+        turn every such entity into its device's name.
+        """
+        translation_key = registry.get("translation_key")
+        if not translation_key:
+            return False
+        platform = registry.get("platform") or ""
+        answer = (
+            self.ha_translations.names_the_key(platform, entity_id.partition(".")[0], translation_key, self.language)
+            if self.ha_translations
+            else None
+        )
+        if answer is None:
+            logger.debug("No translations of %s to tell whether %s is named; keeping its type", platform, entity_id)
+            return True
+        return answer
+
     def _home_assistant_name(
         self, entity_id: str, registry: Dict[str, Any], language: str, supplied: str = ""
     ) -> Optional[str]:
@@ -1520,7 +1541,10 @@ class EntityRestructurer:
         # their say on the empty type part.
         # (Reaching here, the supplied name gave nothing to go by: none, only
         # the device name, or a host name - the same "nothing" for every caller.)
-        if registry.get("device_id") and not registry.get("translation_key") and not device_class:
+        # A translation key counts only where it gives a name: devolo marks its
+        # trackers "device_tracker" and Home Assistant has no word for that,
+        # so it shows the device name alone there too.
+        if registry.get("device_id") and not self._named_by_translation_key(entity_id, registry) and not device_class:
             words = self._object_id_words(entity_id, registry, prefixes, unnamed)
             if words:
                 return plain(words, "fallback")
