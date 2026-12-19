@@ -91,3 +91,17 @@ def test_what_the_id_tells_siblings_apart_by_is_kept(restructurer):
     }
 
     assert restructurer.build_naming_context("cover.buro_rechte_jalousie_lamellen", {})["entity"] == "Lamellen"
+
+
+@pytest.mark.parametrize("supplied", ["Rechte Jalousie", "WAP-001-230.h01.lh.lan"])
+def test_a_supplied_name_that_says_nothing_counts_as_none(restructurer, supplied):
+    """Only the device name, or a host name: preview and rename agree on the device name alone."""
+    restructurer.entities["cover.buro_rechte_jalousie"]["original_name"] = supplied
+    state = {"attributes": {"friendly_name": "Büro Rechte Jalousie"}}
+
+    assert restructurer.build_naming_context("cover.buro_rechte_jalousie", {})["entity"] == ""
+    assert restructurer.build_naming_context("cover.buro_rechte_jalousie", state)["entity"] == ""
+
+
+def test_the_domain_word_is_known_in_every_language(restructurer):
+    assert {"Cover", "Abdeckung"} <= restructurer.type_mappings.wordings("cover")

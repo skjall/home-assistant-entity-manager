@@ -18,7 +18,7 @@ Example resolution for "battery" with German user preference:
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from json_store import atomically, guarded, new_lock
 from naming_canon import canon
@@ -286,6 +286,18 @@ class TypeMappings:
             lang_mapping = device_class_mappings[key]
             return lang_mapping.get(language, lang_mapping.get("en"))
         return None
+
+    def wordings(self, type_key: str) -> Set[str]:
+        """Every wording of ``type_key`` this add-on knows, in each language it knows.
+
+        A word this add-on wrote into a name or an id may date from another
+        language setting; asked only in today's language it would not be
+        recognised as the type word it was.
+        """
+        languages = {"en"} | {
+            language for entry in self.system_mappings.get("device_class", {}).values() for language in entry
+        }
+        return {word for word in (self.get_translation(canon(type_key), language) for language in languages) if word}
 
     def find_translation(
         self,

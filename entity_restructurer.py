@@ -27,7 +27,6 @@ from naming_display import DEFAULT_CASE, normalize_display
 from naming_overrides import NamingOverrides
 from naming_rules import KIND_PRIORITY
 from naming_templates import NamingTemplates
-from type_mappings import DEFAULT_SYSTEM_MAPPINGS
 
 # Import new modules - optional for backward compatibility
 try:
@@ -611,8 +610,8 @@ class EntityRestructurer:
             separator="_",
         )
         domain = entity_id.partition(".")[0]
-        # In every language it was ever written in, not only today's.
-        written = set(DEFAULT_SYSTEM_MAPPINGS["device_class"].get(domain, {}).values())
+        # In every language it may have been written in, not only today's.
+        written = self.type_mappings.wordings(domain) if self.type_mappings else set()
         written.add(self.get_entity_type(entity_id))
         if rest == domain or rest in {normalize_name(word) for word in written}:
             return ""
@@ -1519,12 +1518,9 @@ class EntityRestructurer:
         # siblings apart is kept. Decided before the state is read, so a
         # preview without one and a rename with one agree; rules still have
         # their say on the empty type part.
-        if (
-            registry.get("device_id")
-            and not registry.get("original_name")
-            and not registry.get("translation_key")
-            and not device_class
-        ):
+        # (Reaching here, the supplied name gave nothing to go by: none, only
+        # the device name, or a host name - the same "nothing" for every caller.)
+        if registry.get("device_id") and not registry.get("translation_key") and not device_class:
             words = self._object_id_words(entity_id, registry, prefixes, unnamed)
             if words:
                 return plain(words, "fallback")
